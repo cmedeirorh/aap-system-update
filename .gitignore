@@ -1,0 +1,33 @@
+*.retry
+*.pyc
+__pycache__/
+
+# Ansible vault password files
+.vault_pass
+vault_pass.txt
+*_vault_pass*
+
+# Local inventory overrides
+inventories/local/
+
+# Report output
+patch_reports/
+~/patch_reports/
+
+# CVE cache
+/tmp/ansible_cve_cache/
+/tmp/ansible_patch_reports/
+
+# Installed collection content (but keep collections/requirements.yml)
+collections/ansible_collections/
+
+# Python virtual environments
+.venv/
+venv/
+
+# Editor and OS artifacts
+.DS_Store
+*.swp
+*.swo
+.idea/
+.vscode/

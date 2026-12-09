@@ -55,7 +55,7 @@ Install all required collections:
 ansible-galaxy collection install -r requirements.yml
 ```
 
-The `requirements.yml` in this repository installs:
+The `collections/requirements.yml` in this repository installs:
 
 | Collection | Purpose |
 |------------|---------|
@@ -170,36 +170,33 @@ All variables have defaults in `defaults/main.yml`. Override any of them in your
 
 ## Quick Start
 
-### 1. Install the role and collections
+### 1. Clone and install collections
 
 ```bash
-# From Ansible Galaxy (once published)
-ansible-galaxy role install cmedeiro.system_patching
-
-# Or clone this repo and install manually
-git clone https://github.com/cmedeirorh/ansible-role-system-patching.git
-ansible-galaxy collection install -r requirements.yml
+git clone https://github.com/cmedeirorh/aap-system-update.git
+cd aap-system-update
+ansible-galaxy collection install -r collections/requirements.yml
 ```
 
-### 2. Create a minimal playbook
+### 2. Update the inventory
 
-```yaml
-# patch.yml
-- name: Apply security patches
-  hosts: all
-  become: true
-  gather_facts: true
-  vars:
-    patch_mode: security
-    patch_allow_reboot: true
-  roles:
-    - role: system_patching
-```
+Edit `inventories/hosts.yml` with your target hosts. The file ships with example groups (`rhel_servers`, `ubuntu_servers`, `windows_servers`, etc.) that you can populate or replace.
 
-### 3. Run it
+### 3. Run a playbook
 
 ```bash
-ansible-playbook -i inventory/hosts.yml patch.yml
+# Security patches on all hosts (uses inventories/hosts.yml by default via ansible.cfg)
+ansible-playbook playbooks/patch_all_security.yml
+
+# Restrict to a specific host group
+ansible-playbook playbooks/patch_all_security.yml -l rhel_servers
+
+# CVE-targeted patching
+ansible-playbook playbooks/patch_cve.yml \
+  -e "patch_cve_ids=['CVE-2024-1234','CVE-2024-5678']"
+
+# Windows only
+ansible-playbook playbooks/patch_windows_only.yml
 ```
 
 ---
@@ -305,7 +302,7 @@ patch_servicenow_password: "supersecret"
 
 ```bash
 # Run with vault
-ansible-playbook patch.yml -e @servicenow_creds.yml --ask-vault-pass
+ansible-playbook playbooks/patch_with_servicenow.yml -e @servicenow_creds.yml --ask-vault-pass
 ```
 
 ### Using an existing Change Request
@@ -313,7 +310,7 @@ ansible-playbook patch.yml -e @servicenow_creds.yml --ask-vault-pass
 If you already have an approved CR:
 
 ```bash
-ansible-playbook patch.yml -e "patch_servicenow_cr_number=CHG0012345"
+ansible-playbook playbooks/patch_with_servicenow.yml -e "patch_servicenow_cr_number=CHG0012345"
 ```
 
 The role will use that CR number for state transitions instead of creating a new one.
@@ -497,19 +494,19 @@ You can selectively run parts of the role using Ansible tags:
 
 ```bash
 # Generate reports only (no patching)
-ansible-playbook patch.yml --tags report
+ansible-playbook playbooks/patch_all_security.yml --tags report
 
 # CVE lookup only (dry-run resolution)
-ansible-playbook patch.yml --tags cve
+ansible-playbook playbooks/patch_cve.yml --tags cve
 
 # Skip ServiceNow integration
-ansible-playbook patch.yml --skip-tags servicenow
+ansible-playbook playbooks/patch_all_security.yml --skip-tags servicenow
 
 # Skip snapshot operations
-ansible-playbook patch.yml --skip-tags snapshot
+ansible-playbook playbooks/patch_all_security.yml --skip-tags snapshot
 
 # Skip notifications
-ansible-playbook patch.yml --skip-tags notify
+ansible-playbook playbooks/patch_all_security.yml --skip-tags notify
 ```
 
 | Tag | Description |
@@ -593,7 +590,7 @@ ansible-playbook patch.yml --skip-tags notify
 ### Job Template setup
 
 1. **Project**: Point to this repository
-2. **Playbook**: Select one from `examples/playbooks/`
+2. **Playbook**: Select one from `playbooks/`
 3. **Credential types needed**:
    - Machine credential (SSH for Linux, WinRM for Windows)
    - Vault credential (for ServiceNow/VMware passwords)
@@ -682,47 +679,47 @@ Common issues: firewall blocking 5985/5986, WinRM service not started, incorrect
 
 ---
 
-## Role Structure
+## Repository Structure
 
 ```
-ansible-role-system-patching/
-├── defaults/main.yml              # All configurable defaults
-├── vars/main.yml                  # Internal constants
-├── handlers/main.yml              # Reboot handlers
-├── meta/main.yml                  # Galaxy metadata + collection deps
-├── requirements.yml               # Collection install list
-├── tasks/
-│   ├── main.yml                   # Orchestrator — calls all sub-tasks
-│   ├── assert.yml                 # Pre-flight validation
-│   ├── maintenance_window.yml     # Time window enforcement
-│   ├── servicenow.yml             # Open / validate CR
-│   ├── servicenow_implement.yml   # Transition to implement
-│   ├── servicenow_close.yml       # Close CR on success
-│   ├── servicenow_fail.yml        # Update CR on failure
-│   ├── snapshot.yml               # Pre-patch snapshot
-│   ├── snapshot_cleanup.yml       # Delete snapshot after success
-│   ├── report_pre.yml             # Collect pre-patch data
-│   ├── report_post.yml            # Generate reports
-│   ├── cve_lookup.yml             # CVE → package resolution
-│   ├── patch_rhel.yml             # RHEL / Rocky / Alma / Oracle / Fedora
-│   ├── patch_debian.yml           # Ubuntu / Debian / Raspberry Pi
-│   ├── patch_suse.yml             # SUSE / openSUSE
-│   ├── patch_amazon.yml           # Amazon Linux 2 and 2023
-│   ├── patch_windows.yml          # Windows Server
-│   ├── rollback.yml               # Rollback procedures
-│   └── notify.yml                 # Slack / email / webhook
-├── templates/
-│   ├── patch_report.html.j2       # HTML report template
-│   └── patch_report.txt.j2        # Plain text report template
-└── examples/
-    ├── playbooks/
-    │   ├── patch_all_security.yml
-    │   ├── patch_cve.yml
-    │   ├── patch_with_servicenow.yml
-    │   ├── patch_with_snapshot_rollback.yml
-    │   └── patch_windows_only.yml
-    └── inventories/
-        └── hosts.yml
+aap-system-update/
+├── ansible.cfg                    # Controller defaults (roles_path, inventory, SSH)
+├── collections/
+│   └── requirements.yml           # Collection install list
+├── inventories/
+│   └── hosts.yml                  # Multi-platform host inventory
+├── playbooks/
+│   ├── patch_all_security.yml     # Security patches — all platforms
+│   ├── patch_cve.yml              # CVE-targeted patching
+│   ├── patch_windows_only.yml     # Windows-specific patching
+│   ├── patch_with_servicenow.yml  # Full ServiceNow CR lifecycle
+│   └── patch_with_snapshot_rollback.yml  # VMware snapshot + auto-rollback
+└── roles/
+    └── system_patching/
+        ├── defaults/main.yml      # All configurable defaults
+        ├── vars/main.yml          # Internal constants
+        ├── handlers/main.yml      # Reboot handlers
+        ├── meta/main.yml          # Galaxy metadata + collection deps
+        └── tasks/
+            ├── main.yml           # Orchestrator — calls all sub-tasks
+            ├── assert.yml         # Pre-flight validation
+            ├── maintenance_window.yml  # Time window enforcement
+            ├── servicenow.yml     # Open / validate CR
+            ├── servicenow_implement.yml  # Transition to implement
+            ├── servicenow_close.yml  # Close CR on success
+            ├── servicenow_fail.yml   # Update CR on failure
+            ├── snapshot.yml       # Pre-patch snapshot
+            ├── snapshot_cleanup.yml  # Delete snapshot after success
+            ├── report_pre.yml     # Collect pre-patch data
+            ├── report_post.yml    # Generate reports
+            ├── cve_lookup.yml     # CVE → package resolution
+            ├── patch_rhel.yml     # RHEL / Rocky / Alma / Oracle / Fedora
+            ├── patch_debian.yml   # Ubuntu / Debian / Raspberry Pi
+            ├── patch_suse.yml     # SUSE / openSUSE
+            ├── patch_amazon.yml   # Amazon Linux 2 and 2023
+            ├── patch_windows.yml  # Windows Server
+            ├── rollback.yml       # Rollback procedures
+            └── notify.yml         # Slack / email / webhook
 ```
 
 ---
