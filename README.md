@@ -851,7 +851,7 @@ The `config_as_code/` folder contains all AAP objects needed to run this automat
 
 | Resource type | Objects |
 |---------------|---------|
-| Organization | `System Operations` |
+| Organization | `Default` |
 | Credential types | `System Update \| ServiceNow`, `System Update \| VMware Snapshot`, `System Update \| Report Server`, `System Update \| AAP Token` |
 | Project | `System Update \| Automation` (this repo, `main` branch, SCM-on-launch) |
 | Inventory | `System Update \| Managed Hosts` + SCM source from `inventories/hosts.yml` |
@@ -910,7 +910,7 @@ After the dispatch playbook runs:
 ```
 config_as_code/
 ├── playbook_dispatch.yml       # Entry point — loads all files and applies to AAP
-├── organizations.yml           # System Operations org
+├── organizations.yml           # Default org
 ├── credential_types.yml        # 4 custom credential types
 ├── projects.yml                # Git project (this repo)
 ├── inventories.yml             # Inventory + SCM source

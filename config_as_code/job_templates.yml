@@ -10,7 +10,7 @@ controller_templates:
       Amazon Linux, Windows). Runs OS-native CVE scan before and after patching
       and pushes results to the centralised report server.
     job_type: run
-    organization: System Operations
+    organization: Default
     project: "System Update | Automation"
     playbook: playbooks/patch_all_security.yml
     inventory: "System Update | Managed Hosts"
@@ -112,7 +112,7 @@ controller_templates:
       packages via vendor APIs (Red Hat Security Data API, Ubuntu CVE Tracker,
       zypper, MSRC) and installs only the required packages.
     job_type: run
-    organization: System Operations
+    organization: Default
     project: "System Update | Automation"
     playbook: playbooks/patch_cve.yml
     inventory: "System Update | Managed Hosts"
@@ -160,7 +160,7 @@ controller_templates:
       Apply security and critical updates to Windows Server hosts (2016/2019/2022/2025)
       using win_updates. Requires WinRM configured on target hosts.
     job_type: run
-    organization: System Operations
+    organization: Default
     project: "System Update | Automation"
     playbook: playbooks/patch_windows_only.yml
     inventory: "System Update | Managed Hosts"
@@ -206,7 +206,7 @@ controller_templates:
       Auto-creates a CR, advances it through new→scheduled→implement→closed states,
       and closes or updates it based on patch outcome.
     job_type: run
-    organization: System Operations
+    organization: Default
     project: "System Update | Automation"
     playbook: playbooks/patch_with_servicenow.yml
     inventory: "System Update | Managed Hosts"
@@ -288,7 +288,7 @@ controller_templates:
       Defaults to VMware; set patch_snapshot_provider in extra vars for other providers
       (aws, azure, gcp, ovirt, aap).
     job_type: run
-    organization: System Operations
+    organization: Default
     project: "System Update | Automation"
     playbook: playbooks/patch_with_snapshot_rollback.yml
     inventory: "System Update | Managed Hosts"
@@ -374,7 +374,7 @@ controller_templates:
       Quadlet systemd user services, initialises the database schema, provisions
       Grafana dashboards, and configures firewalld.
     job_type: run
-    organization: System Operations
+    organization: Default
     project: "System Update | Automation"
     playbook: playbooks/setup_report_server.yml
     inventory: "System Update | Managed Hosts"

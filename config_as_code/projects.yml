@@ -5,7 +5,7 @@ controller_projects:
       Cross-platform system patching automation. Supports RHEL, Ubuntu, Debian,
       SUSE, Amazon Linux, and Windows. Includes CVE scanning, centralised
       PostgreSQL/Grafana reporting, ServiceNow CR lifecycle, and VM snapshot rollback.
-    organization: System Operations
+    organization: Default
     scm_type: git
     scm_url: "https://github.com/cmedeirorh/aap-system-update.git"
     scm_branch: main

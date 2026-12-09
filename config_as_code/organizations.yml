@@ -1,5 +1,8 @@
 ---
+# The Default organization is built into every AAP install.
+# Including it here lets infra.aap_configuration update its description;
+# it will not create a duplicate.
 controller_organizations:
-  - name: System Operations
+  - name: Default
     description: >-
       Hosts all system update and patch management automation for Linux and Windows servers.
