@@ -21,4 +21,3 @@ controller_inventory_sources:
     update_on_launch: true
     overwrite: true
     overwrite_vars: true
-    wait: true
