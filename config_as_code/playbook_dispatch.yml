@@ -31,13 +31,6 @@
     aap_organization: Default
 
   pre_tasks:
-    - name: Install infra.aap_configuration if not present
-      ansible.builtin.command:
-        cmd: ansible-galaxy collection install "infra.aap_configuration>=2.9.0"
-      register: _collection_install
-      changed_when: "'was installed successfully' in _collection_install.stdout"
-      failed_when: _collection_install.rc != 0
-
     - name: Load all CaC resource files
       ansible.builtin.include_vars:
         dir: "{{ playbook_dir }}"
