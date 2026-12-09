@@ -14,7 +14,6 @@ collections:
 
   - name: servicenow.itsm
     version: ">=2.5.0"
-    source: https://cloud.redhat.com/api/automation-hub/
 
   - name: containers.podman
     version: ">=1.11.0"
