@@ -5,15 +5,14 @@
 # Can be run two ways:
 #
 # 1. From your local machine (recommended for initial bootstrap):
-#      ansible-galaxy collection install -r collections/requirements.yml
+#      ansible-galaxy collection install infra.aap_configuration
 #      ansible-playbook config_as_code/playbook_dispatch.yml \
 #        -e controller_hostname=https://aap.example.com \
 #        -e controller_username=admin \
 #        -e controller_password=secret \
 #        -e controller_validate_certs=true
 #
-# 2. As an AAP job template (requires infra.aap_configuration in the EE,
-#    or AAP 2.5+ with "Install collections on project update" enabled):
+# 2. As an AAP job template (infra.aap_configuration must be in the EE):
 #      Playbook: config_as_code/playbook_dispatch.yml
 #      Inventory: localhost
 #      Connection: local
@@ -32,9 +31,17 @@
     aap_organization: Default
 
   pre_tasks:
+    - name: Install infra.aap_configuration if not present
+      ansible.builtin.command:
+        cmd: ansible-galaxy collection install "infra.aap_configuration>=2.9.0"
+      register: _collection_install
+      changed_when: "'was installed successfully' in _collection_install.stdout"
+      failed_when: _collection_install.rc != 0
+
     - name: Load all CaC resource files
       ansible.builtin.include_vars:
         dir: "{{ playbook_dir }}"
+        depth: 1
         ignore_files:
           - playbook_dispatch.yml
         extensions:
