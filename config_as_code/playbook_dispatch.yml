@@ -27,20 +27,11 @@
   connection: local
   gather_facts: false
 
-  collections:
-    - infra.aap_configuration
-
   vars:
     controller_validate_certs: true
     aap_organization: Default
 
   pre_tasks:
-    - name: Ensure infra.aap_configuration is installed
-      ansible.builtin.command:
-        cmd: ansible-galaxy collection install "infra.aap_configuration>=2.9.0" --collections-path /runner/requirements_collections
-      changed_when: false
-      failed_when: false
-
     - name: Load all CaC resource files
       ansible.builtin.include_vars:
         dir: "{{ playbook_dir }}"
