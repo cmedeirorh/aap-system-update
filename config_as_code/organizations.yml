@@ -1,0 +1,5 @@
+---
+controller_organizations:
+  - name: System Operations
+    description: >-
+      Hosts all system update and patch management automation for Linux and Windows servers.

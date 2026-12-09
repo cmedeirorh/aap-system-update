@@ -1,0 +1,61 @@
+---
+# AAP Configuration as Code — dispatch playbook
+# Loads all resource files in this directory and applies them to AAP 2.6+
+#
+# Usage:
+#   ansible-playbook config_as_code/playbook_dispatch.yml \
+#     -e controller_hostname=https://aap.example.com \
+#     -e controller_username=admin \
+#     -e controller_password=secret \
+#     -e controller_validate_certs=true
+#
+# Or source credentials from environment variables:
+#   export CONTROLLER_HOST=https://aap.example.com
+#   export CONTROLLER_USERNAME=admin
+#   export CONTROLLER_PASSWORD=secret
+#   ansible-playbook config_as_code/playbook_dispatch.yml
+
+- name: Apply AAP Configuration as Code
+  hosts: localhost
+  connection: local
+  gather_facts: false
+
+  vars:
+    controller_validate_certs: true
+
+  pre_tasks:
+    - name: Load all CaC resource files
+      ansible.builtin.include_vars:
+        dir: "{{ playbook_dir }}"
+        ignore_files:
+          - playbook_dispatch.yml
+        extensions:
+          - yml
+          - yaml
+
+  tasks:
+    # Inventories must be created before job templates that reference them,
+    # because dispatch does not guarantee ordering across resource types.
+    - name: Configure organizations
+      ansible.builtin.include_role:
+        name: infra.aap_configuration.organizations
+
+    - name: Configure credential types
+      ansible.builtin.include_role:
+        name: infra.aap_configuration.credential_types
+
+    - name: Configure projects
+      ansible.builtin.include_role:
+        name: infra.aap_configuration.projects
+
+    - name: Configure inventories
+      ansible.builtin.include_role:
+        name: infra.aap_configuration.inventories
+
+    - name: Configure inventory sources
+      ansible.builtin.include_role:
+        name: infra.aap_configuration.inventory_sources
+
+    - name: Dispatch remaining objects (templates, workflows, notifications)
+      ansible.builtin.include_role:
+        name: infra.aap_configuration.dispatch

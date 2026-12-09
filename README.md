@@ -52,7 +52,7 @@ An Ansible role for automated, cross-platform system patching. Supports every ma
 Install all required collections:
 
 ```bash
-ansible-galaxy collection install -r requirements.yml
+ansible-galaxy collection install -r collections/requirements.yml
 ```
 
 The `collections/requirements.yml` in this repository installs:
@@ -66,16 +66,19 @@ The `collections/requirements.yml` in this repository installs:
 | `servicenow.itsm` | ServiceNow ITSM Change Request management |
 | `containers.podman` | Rootless podman containers (report server) |
 | `community.postgresql` | PostgreSQL management (report server) |
+| `infra.aap_configuration` | Configuration as Code — creates AAP objects from YAML |
 
-Optional (uncomment in `requirements.yml`):
+Optional (uncomment in `collections/requirements.yml`):
 
 | Collection | When needed |
 |------------|------------|
 | `community.vmware` | VMware snapshot support |
 | `amazon.aws` | AWS AMI snapshot support |
 | `azure.azcollection` | Azure disk snapshot support |
+| `ovirt.ovirt` | oVirt/RHV snapshot support |
+| `google.cloud` | GCP disk snapshot support |
 
-> **Red Hat Automation Hub note:** `servicenow.itsm` is available on both Ansible Galaxy (`galaxy.ansible.com`) and Red Hat Automation Hub. For AAP/Hub installs, the source is pre-configured in `requirements.yml`.
+> **Red Hat Automation Hub note:** `servicenow.itsm` and `infra.aap_configuration` are available from Red Hat Automation Hub. Both have their `source:` pre-configured in `collections/requirements.yml`.
 
 ---
 
@@ -160,13 +163,13 @@ All variables have defaults in `defaults/main.yml`. Override any of them in your
 
 | Variable | Default | Description |
 |----------|---------|-------------|
-| `patch_report_db_enabled` | `false` | Push results to centralised PostgreSQL report server |
+| `patch_report_db_enabled` | `true` | Push results to centralised PostgreSQL report server |
 | `patch_report_db_host` | `report` | Hostname of the report node (must be in inventory) |
 | `patch_report_db_port` | `5432` | PostgreSQL port on the report node |
 | `patch_report_db_name` | `patchdb` | Database name |
 | `patch_report_db_user` | `patchuser` | Database username |
 | `patch_report_db_password` | — | Database password — always use Ansible Vault |
-| `patch_cve_scan_enabled` | `false` | Run OS-native CVE scan before and after patching |
+| `patch_cve_scan_enabled` | `true` | Run OS-native CVE scan before and after patching |
 
 ### Notifications
 
@@ -448,57 +451,205 @@ Managed Nodes  ──→  Ansible Controller  ──→  report.example.com
 ```
 
 **PostgreSQL 16** stores all historical data:
-- Patch runs (status, kernel before/after, packages updated, duration)
-- Updated package lists per run
+- Patch runs — status, kernel before/after, packages updated, run UUID, initiated by
+- Updated package list per run
 - System facts snapshot (JSONB) — OS, architecture, memory, CPU, virtualisation
-- CVE findings (pre-patch and post-patch scans, remediation status)
+- CVE findings — pre-patch and post-patch scans with per-CVE `fixed_in_run` flag
 
-**Grafana 11** serves authenticated web dashboards (anonymous access disabled) at `http://<report-host>:3000`. A `patch-reporting` dashboard folder is provisioned automatically with panels for:
-- Summary stats: total runs, success rate %, CVEs found, CVEs fixed
+**Grafana 11** serves authenticated web dashboards (anonymous access disabled) at `http://<report-host>:3000`. A `patch-reporting` folder is provisioned automatically with:
+- Summary stats — total runs, success rate %, CVEs found, CVEs fixed
 - Patch activity time series (last 90 days)
-- Patch status pie chart
-- Recent patch runs table with color-coded status
+- Recent patch runs table (color-coded by status)
 - CVE severity bar chart (pre vs post)
-- Outstanding CVEs table (pre-patch, not yet fixed)
+- Outstanding CVEs table (not yet remediated)
 
-### Deploy the report server
+---
+
+### Report Node System Requirements
+
+The report node must be a **RHEL 9+** host (or compatible RHEL derivative). It is separate from the Ansible controller and managed nodes.
+
+#### Hardware minimums
+
+| Resource | Minimum | Recommended |
+|----------|---------|-------------|
+| CPU | 2 vCPU | 4 vCPU |
+| RAM | 2 GB | 4 GB |
+| Disk | 20 GB | 50 GB (grows with history) |
+| OS | RHEL 9.0+ | RHEL 9.4+ |
+
+> Disk usage depends on host count and retention. Each patch run writes one row per updated package plus one row per CVE finding. For 100 hosts patched monthly, expect < 1 GB/year.
+
+#### Network requirements
+
+The report node must be reachable from the Ansible controller and from every managed node that pushes results:
+
+| Port | Direction | Purpose |
+|------|-----------|---------|
+| `22/tcp` | Controller → Report node | Ansible SSH (setup) |
+| `5432/tcp` | Managed nodes + Controller → Report node | PostgreSQL (patch data push) |
+| `3000/tcp` | Operators → Report node | Grafana web UI |
+
+> PostgreSQL port 5432 should be firewalled to only the Ansible controller IP(s). Set `report_allowed_db_sources` in the `report_server` role to enforce this automatically.
+
+#### Software prerequisites
+
+The `report_server` role installs everything needed. The following must be present before running the playbook:
+
+- RHEL 9 subscribed to `rhel-9-for-x86_64-baseos-rpms` and `rhel-9-for-x86_64-appstream-rpms`
+- Python 3 (default on RHEL 9)
+- SSH access + `sudo`/`become` for the Ansible service account
+
+---
+
+### Variable Storage — Ansible Vault
+
+All passwords for the report server must be stored in an Ansible Vault file — **never pass them as plaintext on the command line**.
+
+#### Create a vault file for report server credentials
 
 ```bash
-# 1. Add the report node to inventories/hosts.yml under report_servers:
-#    report.example.com:
-#      ansible_user: ansible
-
-# 2. Install required collections
-ansible-galaxy collection install -r collections/requirements.yml
-
-# 3. Deploy
-ansible-playbook playbooks/setup_report_server.yml \
-  -e vault_report_db_password=YOURPASSWORD \
-  -e vault_grafana_admin_password=YOURPASSWORD
-
-# Or with vault file
-ansible-playbook playbooks/setup_report_server.yml \
-  --vault-password-file vault_pass.txt
+# Create and encrypt the vault file (you will be prompted for a vault password)
+ansible-vault create group_vars/report_servers/vault.yml
 ```
 
-Grafana will be available at `http://<report-host>:3000` once the play completes.
+Add the following content inside the vault file:
 
-### Enable reporting in patching runs
+```yaml
+# group_vars/report_servers/vault.yml  (Ansible Vault encrypted)
+vault_report_db_password: "choose-a-strong-password"
+vault_grafana_admin_password: "choose-a-strong-password"
+```
 
-Add these variables to your patching playbook or group vars:
+The `playbooks/setup_report_server.yml` playbook references these as:
 
 ```yaml
 vars:
-  patch_report_db_enabled: true
-  patch_report_db_host: report.example.com
-  patch_report_db_password: "{{ vault_report_db_password }}"
-
-  patch_cve_scan_enabled: true   # optional: also scan CVEs before/after
+  report_db_password: "{{ vault_report_db_password }}"
+  report_grafana_admin_password: "{{ vault_grafana_admin_password }}"
 ```
+
+#### Create a vault file for patching credentials (if reporting is enabled)
+
+Managed nodes push patch results to PostgreSQL using the same DB password. Store it where your patching group vars live:
+
+```bash
+# For all servers (or use a more specific group)
+ansible-vault create group_vars/all/vault.yml
+```
+
+```yaml
+# group_vars/all/vault.yml  (Ansible Vault encrypted)
+vault_report_db_password: "same-password-as-above"
+```
+
+Then reference it in your patching playbook or group vars:
+
+```yaml
+patch_report_db_password: "{{ vault_report_db_password }}"
+```
+
+#### Vault password file (CI/CD and AAP)
+
+For non-interactive execution (CI pipelines, AAP job templates), use a vault password file:
+
+```bash
+# Store the vault password in a file not tracked by git
+echo "your-vault-password" > ~/.vault_pass
+chmod 600 ~/.vault_pass
+
+# Reference it on the command line
+ansible-playbook playbooks/setup_report_server.yml --vault-password-file ~/.vault_pass
+```
+
+In Ansible Automation Platform, store the vault password as a **Vault** credential type attached to the job template — AAP decrypts vault files automatically at runtime.
+
+---
+
+### Step-by-step: Deploy the Report Node
+
+**Step 1 — Add the report host to inventory**
+
+Edit `inventories/hosts.yml` and add your host under `report_servers`:
+
+```yaml
+report_servers:
+  hosts:
+    report.example.com:
+      ansible_user: ansible
+      ansible_python_interpreter: /usr/bin/python3
+```
+
+**Step 2 — Create the vault file**
+
+```bash
+mkdir -p group_vars/report_servers
+ansible-vault create group_vars/report_servers/vault.yml
+# Enter: vault_report_db_password and vault_grafana_admin_password
+```
+
+**Step 3 — Install collections**
+
+```bash
+ansible-galaxy collection install -r collections/requirements.yml
+```
+
+**Step 4 — Run the setup playbook**
+
+```bash
+ansible-playbook playbooks/setup_report_server.yml \
+  --vault-password-file ~/.vault_pass \
+  -l report_servers
+```
+
+The playbook will:
+1. Create a `reporting` system user with linger enabled
+2. Install `podman`, pull `postgres:16` and `grafana:11.0.0` images
+3. Write Quadlet systemd unit files and start both containers
+4. Wait for PostgreSQL to accept connections, then apply the database schema
+5. Provision Grafana with the PostgreSQL datasource and patch overview dashboard
+6. Configure `firewalld` to open port 3000 and restrict PostgreSQL access
+
+Grafana will be available at `http://<report-host>:3000` on completion. Log in with the `admin` user and the password from your vault.
+
+**Step 5 — Configure patching runs to push results**
+
+In `group_vars/all/vars.yml` (non-sensitive settings):
+
+```yaml
+# group_vars/all/vars.yml
+patch_report_db_enabled: true
+patch_report_db_host: report.example.com
+patch_report_db_name: patchdb
+patch_report_db_user: patchuser
+patch_cve_scan_enabled: true
+```
+
+In `group_vars/all/vault.yml` (vault-encrypted):
+
+```yaml
+# group_vars/all/vault.yml  (created with ansible-vault)
+vault_report_db_password: "your-db-password"
+```
+
+Add this to your patching playbook `vars:` or reference it via group vars:
+
+```yaml
+patch_report_db_password: "{{ vault_report_db_password }}"
+```
+
+Every patching run will now:
+1. Run an OS-native CVE scan (pre-patch)
+2. Apply patches
+3. Run the CVE scan again (post-patch)
+4. Push host record, patch run, packages, CVE findings, and system facts to PostgreSQL
+5. If the report server is unreachable, log a warning — **patching is never aborted by a reporting failure**
+
+---
 
 ### CVE Scanning
 
-When `patch_cve_scan_enabled: true`, the role runs an OS-native CVE scan immediately before and after patching. Results are stored in the report database and surfaced in Grafana.
+When `patch_cve_scan_enabled: true` (default), the role runs an OS-native CVE scan immediately before and after patching. Results are stored in the report database and surfaced in Grafana.
 
 | OS Family | Tool used |
 |-----------|-----------|
@@ -507,7 +658,21 @@ When `patch_cve_scan_enabled: true`, the role runs an OS-native CVE scan immedia
 | Debian / Ubuntu | `debsecan --format=detail --only-fixed` |
 | Windows | `win_updates state=searched` (KB enumeration) |
 
-The scan compares pre- and post-patch findings to mark CVEs as `fixed_in_run`, giving you a clear before/after remediation report in Grafana.
+The scan compares pre- and post-patch findings to mark each CVE as `fixed_in_run`, giving you a clear before/after remediation report in Grafana. CVEs that remain after patching are recorded as `scan_phase=post` with `fixed_in_run=false` so they stay visible until resolved.
+
+### What gets recorded per run
+
+Each patch execution writes the following to the report database:
+
+| Table | What is stored |
+|-------|---------------|
+| `patch_hosts` | Upserted: hostname, OS family, distribution, version, arch, IP, last seen |
+| `patch_runs` | One row: UUID, timestamps, mode, status, reboot flag, kernel before/after, CR number, snapshot provider |
+| `patch_packages` | One row per updated package |
+| `cve_findings` | One row per CVE per scan phase (pre + post); `fixed_in_run` flag computed from diff |
+| `system_facts` | Full JSONB snapshot: memory, CPUs, virtualisation type, Ansible version |
+
+The `run_uuid` is generated at the start of every patching play using `ansible_date_time.iso8601_micro | to_uuid`, making each run uniquely traceable across all five tables.
 
 ---
 
@@ -603,10 +768,12 @@ ansible-playbook playbooks/patch_all_security.yml --skip-tags notify
 | Tag | Description |
 |-----|-------------|
 | `always` | Pre-flight checks and fact gathering (always runs) |
-| `report` | Report generation tasks |
-| `pre_report` | Pre-patch report only |
-| `post_report` | Post-patch report only |
-| `cve` | CVE lookup tasks |
+| `report` | All report tasks (local files + DB push) |
+| `pre_report` | Pre-patch local report only |
+| `post_report` | Post-patch local report only |
+| `cve_scan` | OS-native CVE scan (pre and/or post patch) |
+| `report_db` | Push results to centralised PostgreSQL report server |
+| `cve` | CVE ID → package resolution (used with `patch_mode: cve`) |
 | `patch` | All patching tasks |
 | `rhel` | RHEL-specific patching |
 | `debian` | Debian/Ubuntu patching |
@@ -673,6 +840,87 @@ ansible-playbook playbooks/patch_all_security.yml --skip-tags notify
   roles:
     - role: system_patching
 ```
+
+---
+
+## Configuration as Code (AAP 2.6+)
+
+The `config_as_code/` folder contains all AAP objects needed to run this automation, defined as YAML and applied via the `infra.aap_configuration` collection. A single dispatch playbook loads every resource file and creates or updates all objects idempotently.
+
+### What gets created
+
+| Resource type | Objects |
+|---------------|---------|
+| Organization | `System Operations` |
+| Credential types | `System Update \| ServiceNow`, `System Update \| VMware Snapshot`, `System Update \| Report Server`, `System Update \| AAP Token` |
+| Project | `System Update \| Automation` (this repo, `main` branch, SCM-on-launch) |
+| Inventory | `System Update \| Managed Hosts` + SCM source from `inventories/hosts.yml` |
+| Job templates | Security Patching, CVE Patching, Windows Patching, ServiceNow Patching, Snapshot Patching, Setup Report Server |
+| Workflow job templates | Full Patch Workflow, ServiceNow Patch Workflow |
+
+### Prerequisites
+
+1. **AAP 2.6+** up and running with admin access
+2. **`infra.aap_configuration`** collection from Automation Hub:
+
+```bash
+ansible-galaxy collection install -r collections/requirements.yml
+```
+
+3. **Machine credential** — an SSH credential for Linux hosts (and WinRM for Windows) must exist in AAP before running the patching job templates. Create it in the AAP UI or via a separate CaC file. The job templates use `ask_credential_on_launch: false` — attach the machine credential to each template after creation, or add its name to the `credentials:` list once it exists.
+
+4. **Vault credential** — if you use Ansible Vault for secrets, create a Vault credential in AAP and attach it to the relevant job templates.
+
+### Run the dispatch playbook
+
+```bash
+# From the repo root
+ansible-playbook config_as_code/playbook_dispatch.yml \
+  -e controller_hostname=https://aap.example.com \
+  -e controller_username=admin \
+  -e controller_password=your_password \
+  -e controller_validate_certs=true
+```
+
+Or use environment variables (useful for CI/CD):
+
+```bash
+export CONTROLLER_HOST=https://aap.example.com
+export CONTROLLER_USERNAME=admin
+export CONTROLLER_PASSWORD=your_password
+ansible-playbook config_as_code/playbook_dispatch.yml
+```
+
+The playbook is fully idempotent — re-running it updates changed fields and creates missing objects without touching anything else.
+
+### Post-apply steps
+
+After the dispatch playbook runs:
+
+1. **Attach a Machine credential** to each job template (SSH for Linux, WinRM for Windows)
+2. **Create credential instances** using the new custom types:
+   - `System Update | ServiceNow` — fill in your instance URL and service account credentials
+   - `System Update | VMware Snapshot` — fill in vCenter details
+   - `System Update | Report Server` — fill in the report node hostname and DB password (must match what `setup_report_server.yml` configured)
+3. **Attach credentials** to the appropriate job templates in the AAP UI (or add a `credentials/` file to `config_as_code/` with the actual values encrypted via Vault)
+4. **Deploy the report server** by running `System Update | Setup Report Server` once before any patching jobs
+
+### File layout
+
+```
+config_as_code/
+├── playbook_dispatch.yml       # Entry point — loads all files and applies to AAP
+├── organizations.yml           # System Operations org
+├── credential_types.yml        # 4 custom credential types
+├── projects.yml                # Git project (this repo)
+├── inventories.yml             # Inventory + SCM source
+├── job_templates.yml           # 6 job templates with surveys
+└── workflow_job_templates.yml  # 2 workflow templates
+```
+
+### Adding objects
+
+To add a new job template, append it to `job_templates.yml` and re-run the dispatch playbook. The same pattern applies for every resource type. No manual UI clicks needed after the initial credential attachment.
 
 ---
 

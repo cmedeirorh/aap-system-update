@@ -1,0 +1,387 @@
+---
+controller_templates:
+
+  # ---------------------------------------------------------------------------
+  # Security Patching — all platforms
+  # ---------------------------------------------------------------------------
+  - name: "System Update | Security Patching"
+    description: >-
+      Apply security patches across all platforms (RHEL, Ubuntu, Debian, SUSE,
+      Amazon Linux, Windows). Runs OS-native CVE scan before and after patching
+      and pushes results to the centralised report server.
+    job_type: run
+    organization: System Operations
+    project: "System Update | Automation"
+    playbook: playbooks/patch_all_security.yml
+    inventory: "System Update | Managed Hosts"
+    become_enabled: true
+    ask_limit_on_launch: true
+    ask_variables_on_launch: false
+    ask_credential_on_launch: false
+    survey_enabled: true
+    credentials:
+      - "System Update | Report Server"
+    extra_vars:
+      patch_generate_report: true
+      patch_report_formats:
+        - html
+        - json
+    survey_spec:
+      name: "Security Patching Options"
+      description: "Runtime parameters for the patch run"
+      spec:
+        - question_name: Patch Mode
+          question_description: "What type of updates to apply"
+          variable: patch_mode
+          type: multiplechoice
+          choices:
+            - security
+            - all
+            - cve
+            - custom
+          default: security
+          required: true
+
+        - question_name: Minimum Severity
+          question_description: "Only patch advisories at or above this severity (security mode)"
+          variable: patch_min_severity
+          type: multiplechoice
+          choices:
+            - critical
+            - important
+            - moderate
+            - low
+          default: moderate
+          required: true
+
+        - question_name: Allow Reboot
+          question_description: "Reboot the host if the OS signals it is required after patching"
+          variable: patch_allow_reboot
+          type: multiplechoice
+          choices:
+            - "true"
+            - "false"
+          default: "true"
+          required: true
+
+        - question_name: CVE IDs
+          question_description: "Comma-separated CVE IDs (only used when Patch Mode is 'cve')"
+          variable: patch_cve_ids
+          type: text
+          default: ""
+          required: false
+          min: 0
+          max: 1024
+
+        - question_name: Enable CVE Scan
+          question_description: "Run OS-native CVE scan before and after patching"
+          variable: patch_cve_scan_enabled
+          type: multiplechoice
+          choices:
+            - "true"
+            - "false"
+          default: "true"
+          required: true
+
+        - question_name: Push to Report Database
+          question_description: "Push patch results to the centralised PostgreSQL report server"
+          variable: patch_report_db_enabled
+          type: multiplechoice
+          choices:
+            - "true"
+            - "false"
+          default: "true"
+          required: true
+
+        - question_name: Maintenance Window Enforcement
+          question_description: "Fail the run if executed outside the defined maintenance window"
+          variable: patch_enforce_maintenance_window
+          type: multiplechoice
+          choices:
+            - "false"
+            - "true"
+          default: "false"
+          required: true
+
+  # ---------------------------------------------------------------------------
+  # CVE-Targeted Patching
+  # ---------------------------------------------------------------------------
+  - name: "System Update | CVE Patching"
+    description: >-
+      Patch one or more specific CVEs across all platforms. Resolves CVE IDs to
+      packages via vendor APIs (Red Hat Security Data API, Ubuntu CVE Tracker,
+      zypper, MSRC) and installs only the required packages.
+    job_type: run
+    organization: System Operations
+    project: "System Update | Automation"
+    playbook: playbooks/patch_cve.yml
+    inventory: "System Update | Managed Hosts"
+    become_enabled: true
+    ask_limit_on_launch: true
+    ask_variables_on_launch: false
+    survey_enabled: true
+    credentials:
+      - "System Update | Report Server"
+    extra_vars:
+      patch_mode: cve
+      patch_generate_report: true
+      patch_cve_scan_enabled: true
+      patch_report_db_enabled: true
+    survey_spec:
+      name: "CVE Patching Options"
+      description: "Specify the CVEs to remediate"
+      spec:
+        - question_name: CVE IDs
+          question_description: >-
+            One or more CVE IDs to remediate, comma-separated.
+            Example: CVE-2024-1234,CVE-2024-5678
+          variable: patch_cve_ids
+          type: text
+          default: ""
+          required: true
+          min: 1
+          max: 2048
+
+        - question_name: Allow Reboot
+          question_description: "Reboot if the OS signals it is required"
+          variable: patch_allow_reboot
+          type: multiplechoice
+          choices:
+            - "true"
+            - "false"
+          default: "true"
+          required: true
+
+  # ---------------------------------------------------------------------------
+  # Windows-Only Patching
+  # ---------------------------------------------------------------------------
+  - name: "System Update | Windows Patching"
+    description: >-
+      Apply security and critical updates to Windows Server hosts (2016/2019/2022/2025)
+      using win_updates. Requires WinRM configured on target hosts.
+    job_type: run
+    organization: System Operations
+    project: "System Update | Automation"
+    playbook: playbooks/patch_windows_only.yml
+    inventory: "System Update | Managed Hosts"
+    become_enabled: false
+    ask_limit_on_launch: true
+    ask_variables_on_launch: false
+    survey_enabled: true
+    credentials:
+      - "System Update | Report Server"
+    extra_vars:
+      patch_generate_report: true
+      patch_report_db_enabled: true
+    survey_spec:
+      name: "Windows Patching Options"
+      description: "Runtime parameters for the Windows patch run"
+      spec:
+        - question_name: Patch Mode
+          question_description: "What type of updates to apply"
+          variable: patch_mode
+          type: multiplechoice
+          choices:
+            - security
+            - all
+          default: security
+          required: true
+
+        - question_name: Allow Reboot
+          question_description: "Allow Windows Update to reboot the host when required"
+          variable: patch_allow_reboot
+          type: multiplechoice
+          choices:
+            - "true"
+            - "false"
+          default: "true"
+          required: true
+
+  # ---------------------------------------------------------------------------
+  # ServiceNow-Integrated Patching
+  # ---------------------------------------------------------------------------
+  - name: "System Update | ServiceNow Patching"
+    description: >-
+      Security patching with full ServiceNow Change Request lifecycle management.
+      Auto-creates a CR, advances it through new→scheduled→implement→closed states,
+      and closes or updates it based on patch outcome.
+    job_type: run
+    organization: System Operations
+    project: "System Update | Automation"
+    playbook: playbooks/patch_with_servicenow.yml
+    inventory: "System Update | Managed Hosts"
+    become_enabled: true
+    ask_limit_on_launch: true
+    ask_variables_on_launch: false
+    survey_enabled: true
+    credentials:
+      - "System Update | ServiceNow"
+      - "System Update | Report Server"
+    extra_vars:
+      patch_mode: security
+      patch_servicenow_enabled: true
+      patch_generate_report: true
+      patch_report_db_enabled: true
+      patch_cve_scan_enabled: true
+    survey_spec:
+      name: "ServiceNow Patching Options"
+      description: "ServiceNow CR and patch run parameters"
+      spec:
+        - question_name: Existing CR Number
+          question_description: >-
+            Provide an existing approved Change Request number to use.
+            Leave blank to auto-create a new CR.
+          variable: patch_servicenow_cr_number
+          type: text
+          default: ""
+          required: false
+          min: 0
+          max: 64
+
+        - question_name: Assignment Group
+          question_description: "ServiceNow assignment group for the Change Request"
+          variable: patch_servicenow_cr_assignment_group
+          type: text
+          default: "Linux Operations"
+          required: false
+          min: 0
+          max: 128
+
+        - question_name: Enforce CR State
+          question_description: "Fail if the CR is not in an approved state before patching"
+          variable: patch_servicenow_enforce_cr_state
+          type: multiplechoice
+          choices:
+            - "false"
+            - "true"
+          default: "false"
+          required: true
+
+        - question_name: Minimum Severity
+          question_description: "Minimum advisory severity to patch"
+          variable: patch_min_severity
+          type: multiplechoice
+          choices:
+            - critical
+            - important
+            - moderate
+            - low
+          default: moderate
+          required: true
+
+        - question_name: Allow Reboot
+          question_description: "Reboot if the OS signals it is required after patching"
+          variable: patch_allow_reboot
+          type: multiplechoice
+          choices:
+            - "true"
+            - "false"
+          default: "true"
+          required: true
+
+  # ---------------------------------------------------------------------------
+  # Snapshot + Rollback Patching (VMware)
+  # ---------------------------------------------------------------------------
+  - name: "System Update | Snapshot Patching"
+    description: >-
+      Security patching with pre-patch VM snapshot and automatic rollback if patching fails.
+      Defaults to VMware; set patch_snapshot_provider in extra vars for other providers
+      (aws, azure, gcp, ovirt, aap).
+    job_type: run
+    organization: System Operations
+    project: "System Update | Automation"
+    playbook: playbooks/patch_with_snapshot_rollback.yml
+    inventory: "System Update | Managed Hosts"
+    become_enabled: true
+    ask_limit_on_launch: true
+    ask_variables_on_launch: false
+    survey_enabled: true
+    credentials:
+      - "System Update | VMware Snapshot"
+      - "System Update | Report Server"
+    extra_vars:
+      patch_mode: security
+      patch_generate_report: true
+      patch_report_db_enabled: true
+      patch_cve_scan_enabled: true
+    survey_spec:
+      name: "Snapshot Patching Options"
+      description: "Snapshot provider and rollback behaviour"
+      spec:
+        - question_name: Snapshot Provider
+          question_description: "Virtualisation platform to use for snapshots"
+          variable: patch_snapshot_provider
+          type: multiplechoice
+          choices:
+            - vmware
+            - aws
+            - azure
+            - gcp
+            - ovirt
+            - aap
+          default: vmware
+          required: true
+
+        - question_name: Auto-Rollback on Failure
+          question_description: "Automatically restore the snapshot if patching fails"
+          variable: patch_rollback_on_failure
+          type: multiplechoice
+          choices:
+            - "true"
+            - "false"
+          default: "true"
+          required: true
+
+        - question_name: Delete Snapshot on Success
+          question_description: "Remove the pre-patch snapshot after a successful patch run"
+          variable: patch_snapshot_cleanup_on_success
+          type: multiplechoice
+          choices:
+            - "false"
+            - "true"
+          default: "false"
+          required: true
+
+        - question_name: Allow Reboot
+          question_description: "Reboot if the OS signals it is required after patching"
+          variable: patch_allow_reboot
+          type: multiplechoice
+          choices:
+            - "true"
+            - "false"
+          default: "true"
+          required: true
+
+        - question_name: Minimum Severity
+          question_description: "Minimum advisory severity to patch"
+          variable: patch_min_severity
+          type: multiplechoice
+          choices:
+            - critical
+            - important
+            - moderate
+            - low
+          default: moderate
+          required: true
+
+  # ---------------------------------------------------------------------------
+  # Setup Report Server
+  # ---------------------------------------------------------------------------
+  - name: "System Update | Setup Report Server"
+    description: >-
+      Deploys the centralised patch reporting stack on the designated RHEL 9+ report
+      node. Installs podman, pulls PostgreSQL 16 and Grafana 11 images, creates
+      Quadlet systemd user services, initialises the database schema, provisions
+      Grafana dashboards, and configures firewalld.
+    job_type: run
+    organization: System Operations
+    project: "System Update | Automation"
+    playbook: playbooks/setup_report_server.yml
+    inventory: "System Update | Managed Hosts"
+    become_enabled: true
+    ask_limit_on_launch: false
+    ask_variables_on_launch: false
+    survey_enabled: false
+    credentials:
+      - "System Update | Report Server"
+    extra_vars: {}

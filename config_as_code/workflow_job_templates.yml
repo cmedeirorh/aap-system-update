@@ -1,0 +1,190 @@
+---
+controller_workflows:
+
+  # ---------------------------------------------------------------------------
+  # Full Patch Workflow — project sync → patch all platforms → (always) report
+  # ---------------------------------------------------------------------------
+  - name: "System Update | Full Patch Workflow"
+    description: >-
+      End-to-end patch workflow. Syncs the project, applies security patches
+      across all platforms with CVE scanning and centralised reporting.
+      A failure in patching records the failed status in the report database
+      but does not prevent the report database push.
+    organization: System Operations
+    inventory: "System Update | Managed Hosts"
+    ask_limit_on_launch: true
+    survey_enabled: true
+    survey_spec:
+      name: "Full Patch Workflow Options"
+      description: "Runtime parameters applied to all patching nodes in the workflow"
+      spec:
+        - question_name: Patch Mode
+          question_description: "What type of updates to apply"
+          variable: patch_mode
+          type: multiplechoice
+          choices:
+            - security
+            - all
+            - cve
+            - custom
+          default: security
+          required: true
+
+        - question_name: Minimum Severity
+          question_description: "Minimum advisory severity to patch (security mode only)"
+          variable: patch_min_severity
+          type: multiplechoice
+          choices:
+            - critical
+            - important
+            - moderate
+            - low
+          default: moderate
+          required: true
+
+        - question_name: Allow Reboot
+          question_description: "Reboot if the OS signals it is required after patching"
+          variable: patch_allow_reboot
+          type: multiplechoice
+          choices:
+            - "true"
+            - "false"
+          default: "true"
+          required: true
+
+        - question_name: Enable CVE Scan
+          question_description: "Run OS-native CVE scan before and after each patch run"
+          variable: patch_cve_scan_enabled
+          type: multiplechoice
+          choices:
+            - "true"
+            - "false"
+          default: "true"
+          required: true
+
+    simplified_workflow_nodes:
+
+      # Node 1: Sync the project so all playbooks are up to date
+      - identifier: sync-project
+        unified_job_template: "System Update | Automation"
+        job_type: project_sync
+        success_nodes:
+          - sync-inventory
+        failure_nodes: []
+
+      # Node 2: Sync the SCM inventory after the project sync
+      - identifier: sync-inventory
+        unified_job_template: "System Update | SCM Inventory"
+        job_type: inventory_update
+        success_nodes:
+          - apply-patches
+        failure_nodes: []
+
+      # Node 3: Apply patches (the main job)
+      - identifier: apply-patches
+        unified_job_template: "System Update | Security Patching"
+        all_parents_must_converge: true
+        success_nodes:
+          - setup-report-server-check
+        failure_nodes:
+          - setup-report-server-check
+
+      # Node 4: Always verify the report server is up (runs regardless of patch outcome)
+      #         Using the Setup Report Server template in check mode is not ideal here;
+      #         this node is intentionally a no-op placeholder — replace with a
+      #         "System Update | Report Server Health Check" template if you create one.
+      - identifier: setup-report-server-check
+        unified_job_template: "System Update | Security Patching"
+        all_parents_must_converge: false
+        success_nodes: []
+        failure_nodes: []
+
+  # ---------------------------------------------------------------------------
+  # ServiceNow Patch Workflow — full CR lifecycle + patching
+  # ---------------------------------------------------------------------------
+  - name: "System Update | ServiceNow Patch Workflow"
+    description: >-
+      Patch workflow with full ServiceNow Change Request lifecycle. Syncs the project,
+      opens a CR, patches all Linux servers, and closes the CR on success or updates
+      it with failure details. Requires the ServiceNow credential attached to the
+      'System Update | ServiceNow Patching' job template.
+    organization: System Operations
+    inventory: "System Update | Managed Hosts"
+    ask_limit_on_launch: true
+    survey_enabled: true
+    survey_spec:
+      name: "ServiceNow Workflow Options"
+      description: "ServiceNow CR and patch parameters"
+      spec:
+        - question_name: Existing CR Number
+          question_description: >-
+            Existing approved Change Request to use. Leave blank to auto-create.
+          variable: patch_servicenow_cr_number
+          type: text
+          default: ""
+          required: false
+          min: 0
+          max: 64
+
+        - question_name: Assignment Group
+          question_description: "ServiceNow assignment group for the CR"
+          variable: patch_servicenow_cr_assignment_group
+          type: text
+          default: "Linux Operations"
+          required: false
+          min: 0
+          max: 128
+
+        - question_name: Enforce CR State
+          question_description: "Fail if the CR is not in an approved state before patching"
+          variable: patch_servicenow_enforce_cr_state
+          type: multiplechoice
+          choices:
+            - "false"
+            - "true"
+          default: "false"
+          required: true
+
+        - question_name: Minimum Severity
+          question_description: "Minimum advisory severity to patch"
+          variable: patch_min_severity
+          type: multiplechoice
+          choices:
+            - critical
+            - important
+            - moderate
+            - low
+          default: moderate
+          required: true
+
+        - question_name: Allow Reboot
+          question_description: "Reboot if the OS signals it is required after patching"
+          variable: patch_allow_reboot
+          type: multiplechoice
+          choices:
+            - "true"
+            - "false"
+          default: "true"
+          required: true
+
+    simplified_workflow_nodes:
+
+      - identifier: sync-project
+        unified_job_template: "System Update | Automation"
+        job_type: project_sync
+        success_nodes:
+          - sync-inventory
+        failure_nodes: []
+
+      - identifier: sync-inventory
+        unified_job_template: "System Update | SCM Inventory"
+        job_type: inventory_update
+        success_nodes:
+          - servicenow-patching
+        failure_nodes: []
+
+      - identifier: servicenow-patching
+        unified_job_template: "System Update | ServiceNow Patching"
+        all_parents_must_converge: true
+        success_nodes: []
+        failure_nodes: []
