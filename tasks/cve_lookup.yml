@@ -1,0 +1,188 @@
+---
+# =============================================================================
+# CVE LOOKUP - Translate CVE IDs to installable packages/KBs
+# Supports: RHEL (Red Hat Security API), Ubuntu (USN), SUSE (OVAL), Windows (MSRC)
+# =============================================================================
+
+- name: CVE | Ensure cache directory exists
+  ansible.builtin.file:
+    path: "{{ patch_cve_cache_dir }}"
+    state: directory
+    mode: "0700"
+  delegate_to: localhost
+  run_once: true
+  when: patch_cve_cache | bool
+
+- name: CVE | Initialize resolved packages list
+  ansible.builtin.set_fact:
+    _patch_cve_resolved_packages: []
+    _patch_cve_data: {}
+
+# =============================================================================
+# RED HAT SECURITY API (RHEL, CentOS, Rocky, Alma, Oracle, Amazon)
+# =============================================================================
+
+- name: CVE | RHEL - Query Red Hat Security Data API for each CVE
+  ansible.builtin.uri:
+    url: "https://access.redhat.com/labs/securitydataapi/cve/{{ item }}.json"
+    method: GET
+    return_content: true
+    status_code: [200, 404]
+    validate_certs: true
+    headers:
+      Accept: "application/json"
+  register: _rhel_cve_response
+  loop: "{{ patch_cve_ids }}"
+  delegate_to: localhost
+  when: >
+    ansible_os_family == "RedHat"
+    or ansible_distribution == "Amazon"
+  ignore_errors: true
+
+- name: CVE | RHEL - Extract affected packages from API response
+  ansible.builtin.set_fact:
+    _patch_cve_resolved_packages: >-
+      {{
+        _patch_cve_resolved_packages | default([])
+        + (item.json.affected_packages | default([])
+           | selectattr('name', 'defined')
+           | map(attribute='name') | list)
+      }}
+  loop: "{{ _rhel_cve_response.results | default([]) }}"
+  when:
+    - ansible_os_family == "RedHat" or ansible_distribution == "Amazon"
+    - item.status == 200
+    - item.json is defined
+
+- name: CVE | RHEL - Display packages found for CVEs
+  ansible.builtin.debug:
+    msg: "CVE {{ item.item }} -> packages: {{ item.json.affected_packages | default([]) | map(attribute='name') | list | join(', ') | default('none found') }}"
+  loop: "{{ _rhel_cve_response.results | default([]) }}"
+  when:
+    - ansible_os_family == "RedHat" or ansible_distribution == "Amazon"
+    - item.status is defined and item.status == 200
+
+# =============================================================================
+# UBUNTU SECURITY API (Ubuntu/Debian)
+# =============================================================================
+
+- name: CVE | Ubuntu - Query Ubuntu CVE tracker for each CVE
+  ansible.builtin.uri:
+    url: "https://ubuntu.com/security/cves/{{ item }}.json"
+    method: GET
+    return_content: true
+    status_code: [200, 404]
+    validate_certs: true
+    headers:
+      Accept: "application/json"
+  register: _ubuntu_cve_response
+  loop: "{{ patch_cve_ids }}"
+  delegate_to: localhost
+  when: ansible_distribution in ['Ubuntu', 'Debian', 'Raspbian']
+  ignore_errors: true
+
+- name: CVE | Ubuntu - Extract affected packages for current release
+  ansible.builtin.set_fact:
+    _patch_cve_resolved_packages: >-
+      {{
+        _patch_cve_resolved_packages | default([])
+        + (item.json.packages | default([])
+           | selectattr('release_codename', 'equalto', ansible_distribution_release)
+           | selectattr('status', 'in', ['released', 'needed'])
+           | map(attribute='name') | list)
+      }}
+  loop: "{{ _ubuntu_cve_response.results | default([]) }}"
+  when:
+    - ansible_distribution in ['Ubuntu', 'Debian', 'Raspbian']
+    - item.status is defined and item.status == 200
+    - item.json is defined
+
+# =============================================================================
+# NIST NVD API (Fallback for all platforms)
+# =============================================================================
+
+- name: CVE | NVD - Query NIST NVD as fallback for unresolved CVEs
+  ansible.builtin.uri:
+    url: "https://services.nvd.nist.gov/rest/json/cves/2.0?cveId={{ item }}"
+    method: GET
+    return_content: true
+    status_code: [200, 404]
+    validate_certs: true
+    headers:
+      Accept: "application/json"
+      apiKey: "{{ patch_nvd_api_key if patch_nvd_api_key | length > 0 else omit }}"
+  register: _nvd_cve_response
+  loop: "{{ patch_cve_ids }}"
+  delegate_to: localhost
+  when:
+    - _patch_cve_resolved_packages | default([]) | length == 0
+    - ansible_os_family not in ['RedHat', 'Debian'] or ansible_distribution not in ['Ubuntu', 'Debian', 'Raspbian', 'Amazon']
+  ignore_errors: true
+
+- name: CVE | NVD - Store CVE descriptions for operator reference
+  ansible.builtin.debug:
+    msg: >
+      CVE {{ item.item }}: {{ (item.json.vulnerabilities | default([]) | first | default({})).cve.descriptions | default([]) | selectattr('lang', 'equalto', 'en') | map(attribute='value') | first | default('No description available') | truncate(200) }}
+  loop: "{{ _nvd_cve_response.results | default([]) }}"
+  when:
+    - _nvd_cve_response.results is defined
+    - item.status is defined and item.status == 200
+
+# =============================================================================
+# WINDOWS MSRC CVE to KB mapping
+# =============================================================================
+
+- name: CVE | Windows - Query MSRC for CVE to KB mapping
+  ansible.builtin.uri:
+    url: "https://api.msrc.microsoft.com/cvrf/v2.0/cvrf/{{ item | regex_replace('CVE-(\\d{4})-(\\d+)', '\\1-\\2') }}"
+    method: GET
+    return_content: true
+    status_code: [200, 404]
+    validate_certs: true
+    headers:
+      Accept: "application/json"
+  register: _win_cve_response
+  loop: "{{ patch_cve_ids }}"
+  delegate_to: localhost
+  when: ansible_os_family == "Windows"
+  ignore_errors: true
+
+- name: CVE | Windows - Extract KB articles from MSRC response
+  ansible.builtin.set_fact:
+    _patch_cve_resolved_packages: >-
+      {{
+        _patch_cve_resolved_packages | default([])
+        + (item.json.Vulnerability | default([])
+           | map(attribute='Remediations') | flatten
+           | selectattr('Type', 'equalto', 1)
+           | map(attribute='SubType') | select('match', '^KB') | list)
+      }}
+  loop: "{{ _win_cve_response.results | default([]) }}"
+  when:
+    - ansible_os_family == "Windows"
+    - item.status is defined and item.status == 200
+    - item.json is defined
+
+# =============================================================================
+# Summary
+# =============================================================================
+
+- name: CVE | Deduplicate resolved packages list
+  ansible.builtin.set_fact:
+    _patch_cve_resolved_packages: "{{ _patch_cve_resolved_packages | unique | list }}"
+
+- name: CVE | Display resolution summary
+  ansible.builtin.debug:
+    msg: >
+      CVE resolution complete.
+      CVEs requested: {{ patch_cve_ids | join(', ') }}
+      Packages/KBs to install: {{ _patch_cve_resolved_packages | join(', ') | default('none found') }}
+
+- name: CVE | Fail if no packages resolved and strict mode
+  ansible.builtin.fail:
+    msg: >
+      Could not resolve any packages for CVEs: {{ patch_cve_ids | join(', ') }}.
+      Check that the CVEs are valid and affect {{ ansible_distribution }} {{ ansible_distribution_version }}.
+  when:
+    - _patch_cve_resolved_packages | length == 0
+    - patch_cve_ids | length > 0

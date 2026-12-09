@@ -1,0 +1,41 @@
+---
+# Update CR with failure details
+
+- name: ServiceNow | Update CR work notes with failure details
+  servicenow.itsm.change_request:
+    instance:
+      host: "{{ patch_servicenow_instance }}"
+      username: "{{ patch_servicenow_username }}"
+      password: "{{ patch_servicenow_password }}"
+    number: "{{ _sn_cr_number }}"
+    state: review
+    other:
+      work_notes: |
+        PATCHING FAILED on {{ inventory_hostname }} at {{ ansible_date_time.iso8601 }}.
+        Error: {{ ansible_failed_result.msg | default(ansible_failed_result | string) | truncate(500) }}
+        Task: {{ ansible_failed_task.name | default('unknown') }}
+        Rollback triggered: {{ patch_rollback_on_failure | bool }}
+  register: _sn_fail_update
+  when:
+    - _sn_cr_number is defined
+    - _sn_cr_number | length > 0
+  ignore_errors: true
+
+- name: ServiceNow | Close CR as unsuccessful
+  servicenow.itsm.change_request:
+    instance:
+      host: "{{ patch_servicenow_instance }}"
+      username: "{{ patch_servicenow_username }}"
+      password: "{{ patch_servicenow_password }}"
+    number: "{{ _sn_cr_number }}"
+    state: closed
+    close_code: "unsuccessful"
+    close_notes: |
+      Patching automation FAILED on {{ inventory_hostname }}.
+      Error: {{ ansible_failed_result.msg | default('See work notes for details') | truncate(500) }}
+      Rollback initiated: {{ patch_rollback_on_failure | bool }}
+  register: _sn_fail_close
+  when:
+    - _sn_cr_number is defined
+    - _sn_cr_number | length > 0
+  ignore_errors: true

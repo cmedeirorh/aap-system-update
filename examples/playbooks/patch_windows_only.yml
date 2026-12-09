@@ -1,0 +1,26 @@
+---
+# Example: Windows patching with specific KB control
+# Usage: ansible-playbook -i inventory patch_windows_only.yml
+
+- name: Windows security patching
+  hosts: windows_servers
+  gather_facts: true
+
+  vars:
+    patch_mode: security
+    patch_allow_reboot: true
+    patch_reboot_timeout: 900
+    patch_generate_report: true
+
+    # Windows-specific settings
+    patch_windows_categories:
+      - SecurityUpdates
+      - CriticalUpdates
+      - UpdateRollups
+
+    # Reject specific problematic KBs (optional)
+    patch_windows_reject_kbs: []
+    #  - KB1234567  # Example: skip a specific KB
+
+  roles:
+    - role: system_patching

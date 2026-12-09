@@ -1,0 +1,52 @@
+---
+- name: Validate patch_mode value
+  ansible.builtin.assert:
+    that:
+      - patch_mode in ['all', 'security', 'cve', 'custom']
+    fail_msg: "patch_mode must be one of: all, security, cve, custom. Got: {{ patch_mode }}"
+
+- name: Validate CVE IDs provided when mode is cve
+  ansible.builtin.assert:
+    that:
+      - patch_cve_ids | length > 0
+    fail_msg: "patch_cve_ids must not be empty when patch_mode is 'cve'"
+  when: patch_mode == "cve"
+
+- name: Validate package list provided when mode is custom
+  ansible.builtin.assert:
+    that:
+      - patch_package_list | length > 0
+    fail_msg: "patch_package_list must not be empty when patch_mode is 'custom'"
+  when: patch_mode == "custom"
+
+- name: Validate supported OS
+  ansible.builtin.assert:
+    that:
+      - ansible_os_family in ['RedHat', 'Debian', 'Suse', 'Windows'] or ansible_distribution == 'Amazon'
+    fail_msg: >
+      Unsupported OS family: {{ ansible_os_family }} ({{ ansible_distribution }}).
+      Supported: RedHat, Debian, Suse, Windows, Amazon Linux.
+
+- name: Validate ServiceNow settings when enabled
+  ansible.builtin.assert:
+    that:
+      - patch_servicenow_instance | length > 0
+      - patch_servicenow_username | length > 0
+      - patch_servicenow_password | length > 0
+    fail_msg: >
+      patch_servicenow_instance, patch_servicenow_username, and patch_servicenow_password
+      must all be set when patch_servicenow_enabled is true.
+  when: patch_servicenow_enabled | bool
+
+- name: Validate snapshot provider
+  ansible.builtin.assert:
+    that:
+      - patch_snapshot_provider in ['vmware', 'aws', 'azure', 'gcp', 'none']
+    fail_msg: "patch_snapshot_provider must be one of: vmware, aws, azure, gcp, none"
+  when: patch_snapshot_enabled | bool
+
+- name: Validate reboot_timeout is positive
+  ansible.builtin.assert:
+    that:
+      - patch_reboot_timeout | int > 0
+    fail_msg: "patch_reboot_timeout must be a positive integer"

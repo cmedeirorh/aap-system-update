@@ -1,0 +1,189 @@
+---
+# =============================================================================
+# UBUNTU / DEBIAN / RASPBERRY PI PATCHING
+# Uses: ansible.builtin.apt
+# Raspberry Pi OS is Debian-based; detection via _patch_is_raspberry_pi fact
+# =============================================================================
+
+- name: Debian | Detect Raspberry Pi
+  ansible.builtin.set_fact:
+    _is_rpi: >-
+      {{ ansible_board_name is defined and 'Raspberry Pi' in (ansible_board_name | default(''))
+         or ansible_product_name is defined and 'Raspberry Pi' in (ansible_product_name | default(''))
+         or 'rpi' in (ansible_kernel | default('')) }}
+
+- name: Debian | Display platform info
+  ansible.builtin.debug:
+    msg: "Patching {{ ansible_distribution }} {{ ansible_distribution_version }}{{ ' (Raspberry Pi)' if _is_rpi | bool else '' }}"
+
+# --- Update apt cache ---------------------------------------------------------
+
+- name: Debian | Update apt cache
+  ansible.builtin.apt:
+    update_cache: true
+    cache_valid_time: "{{ patch_apt_cache_valid_time }}"
+
+# --- Collect pre-patch data ---------------------------------------------------
+
+- name: Debian | Collect pre-patch installed packages
+  ansible.builtin.package_facts:
+    manager: apt
+
+- name: Debian | Store pre-patch package list
+  ansible.builtin.set_fact:
+    _patch_pre_packages: "{{ ansible_facts.packages }}"
+  tags: [report]
+
+- name: Debian | List upgradable packages (pre-patch)
+  ansible.builtin.command:
+    cmd: apt list --upgradable 2>/dev/null
+  register: _deb_upgradable_raw
+  changed_when: false
+  tags: [report]
+
+# --- Install python3-apt for aptitude support (Ubuntu security filters) -------
+
+- name: Debian | Ensure python3-apt is installed
+  ansible.builtin.apt:
+    name: python3-apt
+    state: present
+  when: ansible_distribution in ['Ubuntu', 'Debian']
+
+# --- Apply: security mode (Ubuntu) -------------------------------------------
+
+- name: Ubuntu | Apply security updates only
+  ansible.builtin.apt:
+    upgrade: "{{ patch_apt_upgrade_type }}"
+    update_cache: false
+    dpkg_options: "{{ patch_apt_dpkg_options }}"
+    default_release: "{{ ansible_distribution_release }}-security"
+  register: _deb_patch_result
+  when:
+    - patch_mode == "security"
+    - ansible_distribution == "Ubuntu"
+  notify: Reboot linux host
+
+- name: Debian | Apply security updates only
+  ansible.builtin.apt:
+    upgrade: safe
+    update_cache: false
+    dpkg_options: "{{ patch_apt_dpkg_options }}"
+  environment:
+    DEBIAN_FRONTEND: noninteractive
+  register: _deb_patch_result
+  when:
+    - patch_mode == "security"
+    - ansible_distribution in ['Debian', 'Raspbian']
+  notify: Reboot linux host
+
+# --- Apply: all updates -------------------------------------------------------
+
+- name: Debian | Apply all updates
+  ansible.builtin.apt:
+    upgrade: "{{ patch_apt_upgrade_type }}"
+    update_cache: false
+    dpkg_options: "{{ patch_apt_dpkg_options }}"
+  environment:
+    DEBIAN_FRONTEND: noninteractive
+  register: _deb_patch_result
+  when: patch_mode == "all"
+  notify: Reboot linux host
+
+# --- Apply: CVE-specific packages ---------------------------------------------
+
+- name: Debian | Apply CVE-specific packages
+  ansible.builtin.apt:
+    name: "{{ _patch_cve_resolved_packages | default([]) }}"
+    state: latest
+    dpkg_options: "{{ patch_apt_dpkg_options }}"
+  environment:
+    DEBIAN_FRONTEND: noninteractive
+  register: _deb_patch_result
+  when:
+    - patch_mode == "cve"
+    - _patch_cve_resolved_packages is defined
+    - _patch_cve_resolved_packages | length > 0
+  notify: Reboot linux host
+
+# --- Apply: custom package list -----------------------------------------------
+
+- name: Debian | Apply custom package list
+  ansible.builtin.apt:
+    name: "{{ patch_package_list }}"
+    state: latest
+    dpkg_options: "{{ patch_apt_dpkg_options }}"
+  environment:
+    DEBIAN_FRONTEND: noninteractive
+  register: _deb_patch_result
+  when: patch_mode == "custom"
+  notify: Reboot linux host
+
+# --- Autoremove & autoclean ---------------------------------------------------
+
+- name: Debian | Autoremove obsolete packages
+  ansible.builtin.apt:
+    autoremove: true
+    purge: false
+  when: patch_apt_autoremove | bool
+
+- name: Debian | Autoclean apt cache
+  ansible.builtin.apt:
+    autoclean: true
+  when: patch_apt_autoclean | bool
+
+# --- Check if reboot is required ----------------------------------------------
+
+- name: Debian | Check if reboot is required
+  ansible.builtin.stat:
+    path: /var/run/reboot-required
+  register: _deb_reboot_required_file
+
+- name: Debian | Set reboot required fact
+  ansible.builtin.set_fact:
+    _patch_reboot_required: >-
+      {{ _deb_reboot_required_file.stat.exists | bool or patch_force_reboot | bool }}
+
+- name: Debian | Show packages requiring reboot
+  ansible.builtin.command:
+    cmd: cat /var/run/reboot-required.pkgs
+  register: _deb_reboot_pkgs
+  changed_when: false
+  failed_when: false
+  when: _deb_reboot_required_file.stat.exists | bool
+  tags: [report]
+
+- name: Debian | Reboot if required
+  ansible.builtin.reboot:
+    reboot_timeout: "{{ patch_reboot_timeout }}"
+    pre_reboot_delay: "{{ patch_pre_reboot_delay }}"
+    post_reboot_delay: "{{ patch_post_reboot_delay }}"
+    test_command: whoami
+  when:
+    - patch_allow_reboot | bool
+    - _patch_reboot_required | bool
+
+# --- Collect post-patch data --------------------------------------------------
+
+- name: Debian | Collect post-patch installed packages
+  ansible.builtin.package_facts:
+    manager: apt
+  tags: [report]
+
+- name: Debian | Store post-patch data
+  ansible.builtin.set_fact:
+    _patch_post_packages: "{{ ansible_facts.packages }}"
+    _patch_result: "{{ _deb_patch_result | default({}) }}"
+    _patch_rebooted: "{{ _patch_reboot_required | default(false) }}"
+  tags: [report]
+
+- name: Debian | Get kernel version after patching
+  ansible.builtin.command:
+    cmd: uname -r
+  register: _deb_kernel_version
+  changed_when: false
+  tags: [report]
+
+- name: Debian | Store kernel info
+  ansible.builtin.set_fact:
+    _patch_kernel_version: "{{ _deb_kernel_version.stdout }}"
+  tags: [report]

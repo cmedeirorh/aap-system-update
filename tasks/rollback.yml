@@ -1,0 +1,141 @@
+---
+# =============================================================================
+# ROLLBACK - Restore from pre-patch snapshot
+# Supports: VMware, AWS, Package manager rollback (dnf history undo)
+# =============================================================================
+
+- name: Rollback | Display rollback start
+  ansible.builtin.debug:
+    msg: "INITIATING ROLLBACK on {{ inventory_hostname }} using provider: {{ patch_snapshot_provider }}"
+
+# =============================================================================
+# PACKAGE MANAGER ROLLBACK (always available as fallback, Linux only)
+# =============================================================================
+
+- name: Rollback | DNF history undo (RHEL/Amazon last transaction)
+  ansible.builtin.command:
+    cmd: dnf history undo last -y
+  register: _rollback_dnf_result
+  when:
+    - ansible_os_family == "RedHat" or ansible_distribution == "Amazon"
+    - patch_snapshot_provider == "none"
+  notify: Reboot linux host
+
+- name: Rollback | APT rollback last upgrade (Debian — limited)
+  ansible.builtin.debug:
+    msg: >
+      APT does not natively support transaction rollback. For Debian/Ubuntu,
+      snapshot-based rollback (VMware/AWS/Azure) is strongly recommended.
+      You can manually downgrade packages using: apt-get install <pkg>=<version>
+  when:
+    - ansible_os_family == "Debian"
+    - patch_snapshot_provider == "none"
+
+- name: Rollback | Zypper rollback to last snapshot (SUSE Btrfs)
+  ansible.builtin.command:
+    cmd: snapper rollback
+  register: _rollback_zypper_result
+  when:
+    - ansible_os_family == "Suse"
+    - patch_snapshot_provider == "none"
+  notify: Reboot linux host
+
+# =============================================================================
+# VMWARE SNAPSHOT ROLLBACK
+# =============================================================================
+
+- name: Rollback | Revert VMware snapshot
+  community.vmware.vmware_guest_snapshot:
+    hostname: "{{ patch_vmware_hostname }}"
+    username: "{{ patch_vmware_username }}"
+    password: "{{ patch_vmware_password }}"
+    datacenter: "{{ patch_vmware_datacenter }}"
+    name: "{{ inventory_hostname }}"
+    snapshot_name: "{{ patch_vmware_snapshot_name }}"
+    state: revert
+    validate_certs: "{{ patch_vmware_validate_certs }}"
+  delegate_to: localhost
+  when:
+    - patch_snapshot_provider == "vmware"
+    - _patch_vmware_snapshot_name is defined or patch_vmware_snapshot_name | length > 0
+
+- name: Rollback | VMware - wait for host to come back
+  ansible.builtin.wait_for_connection:
+    delay: 30
+    timeout: "{{ patch_reboot_timeout }}"
+  when: patch_snapshot_provider == "vmware"
+
+# =============================================================================
+# AWS AMI SNAPSHOT ROLLBACK
+# =============================================================================
+
+- name: Rollback | AWS - Stop instance for AMI rollback
+  amazon.aws.ec2_instance:
+    state: stopped
+    instance_ids:
+      - "{{ patch_aws_instance_id }}"
+    region: "{{ patch_aws_region }}"
+    wait: true
+  delegate_to: localhost
+  when:
+    - patch_snapshot_provider == "aws"
+    - patch_aws_instance_id | length > 0
+
+- name: Rollback | AWS - Display manual AMI restore instructions
+  ansible.builtin.debug:
+    msg: |
+      AWS Rollback: To restore from AMI snapshot, you must:
+      1. Launch a new instance from AMI: {{ _patch_aws_ami_id | default('(AMI ID saved during pre-patch)') }}
+      2. Attach the original EBS volumes or restore from the AMI
+      3. Update DNS/ELB targets to point to the new instance
+      Pre-patch AMI ID was saved as: {{ _patch_aws_ami_id | default('not available - check pre-patch tasks') }}
+  when: patch_snapshot_provider == "aws"
+
+# =============================================================================
+# AZURE SNAPSHOT ROLLBACK
+# =============================================================================
+
+- name: Rollback | Azure - Display snapshot restore instructions
+  ansible.builtin.debug:
+    msg: |
+      Azure Rollback: To restore from disk snapshot:
+      1. Snapshot name: {{ patch_azure_snapshot_name }}
+      2. Create a new managed disk from the snapshot
+      3. Swap the OS disk on VM: {{ patch_azure_vm_name }}
+      Use: az vm disk detach && az vm disk attach --new from snapshot
+  when: patch_snapshot_provider == "azure"
+
+# =============================================================================
+# WINDOWS ROLLBACK
+# =============================================================================
+
+- name: Rollback | Windows - Uninstall last installed updates
+  ansible.windows.win_shell:
+    _raw_params: |
+      $updates = Get-WmiObject -Class Win32_QuickFixEngineering |
+                 Where-Object {$_.InstalledOn -ge (Get-Date).AddDays(-1)} |
+                 Sort-Object InstalledOn -Descending
+      foreach ($update in $updates) {
+          $kb = $update.HotFixID
+          Write-Host "Attempting to uninstall $kb"
+          wusa.exe /uninstall /kb:$($kb -replace 'KB','') /quiet /norestart
+      }
+      Write-Host "Rollback commands issued. Reboot may be required."
+  register: _rollback_win_result
+  when:
+    - ansible_os_family == "Windows"
+    - patch_snapshot_provider == "none"
+  failed_when: false
+
+- name: Rollback | Windows - Reboot after uninstall
+  ansible.windows.win_reboot:
+    reboot_timeout: "{{ patch_reboot_timeout }}"
+    post_reboot_delay: 60
+  when:
+    - ansible_os_family == "Windows"
+    - patch_snapshot_provider == "none"
+    - patch_allow_reboot | bool
+
+- name: Rollback | Completed notification
+  ansible.builtin.debug:
+    msg: "Rollback procedure completed on {{ inventory_hostname }}. Verify system state manually."

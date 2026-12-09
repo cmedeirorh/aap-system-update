@@ -1,0 +1,84 @@
+---
+# Internal variables — do not override these in playbooks
+
+# Supported OS families and their patch managers
+_patch_os_support:
+  RedHat:
+    manager: dnf
+    distributions:
+      - RedHat
+      - CentOS
+      - Rocky
+      - AlmaLinux
+      - OracleLinux
+      - Fedora
+      - VirtuozzoLinux
+  Debian:
+    manager: apt
+    distributions:
+      - Ubuntu
+      - Debian
+      - Raspbian
+      - Kali
+      - Mint
+  Suse:
+    manager: zypper
+    distributions:
+      - SLES
+      - openSUSE Leap
+      - openSUSE Tumbleweed
+  Amazon:
+    manager: dnf
+    distributions:
+      - Amazon
+  Windows:
+    manager: win_updates
+    distributions:
+      - Windows
+
+# Map Ansible os_family to task file
+_patch_task_map:
+  RedHat: patch_rhel.yml
+  Debian: patch_debian.yml
+  Suse: patch_suse.yml
+  Amazon: patch_amazon.yml
+  Windows: patch_windows.yml
+
+# Amazon Linux 2 uses yum; Amazon Linux 2023 uses dnf
+_patch_amazon_use_dnf: "{{ ansible_distribution_major_version | int >= 2023 }}"
+
+# Raspberry Pi detection
+_patch_is_raspberry_pi: >-
+  {{
+    ansible_board_name is defined and 'Raspberry Pi' in ansible_board_name
+    or ansible_product_name is defined and 'Raspberry Pi' in ansible_product_name
+    or ansible_kernel is defined and 'rpi' in ansible_kernel
+  }}
+
+# Red Hat Security Data API
+_patch_rhsa_api_base: "https://access.redhat.com/labs/securitydataapi"
+_patch_rhsa_cve_endpoint: "{{ _patch_rhsa_api_base }}/cve/{{ '%s' }}.json"
+
+# Ubuntu Security Notices
+_patch_ubuntu_cve_api: "https://ubuntu.com/security/cves/{{ '%s' }}.json"
+
+# NIST NVD API
+_patch_nvd_api_base: "https://services.nvd.nist.gov/rest/json/cves/2.0"
+
+# SUSE OVAL base URL
+_patch_suse_oval_base: "https://ftp.suse.com/pub/projects/security/oval"
+
+# MSRC API for Windows CVE lookup
+_patch_msrc_api_base: "https://api.msrc.microsoft.com/cvrf/v2.0"
+
+# Report timestamp
+_patch_timestamp: "{{ ansible_date_time.iso8601 | replace(':', '') | replace('-', '') }}"
+_patch_report_prefix: "patch_report_{{ inventory_hostname }}_{{ _patch_timestamp }}"
+
+# ServiceNow change request states
+_sn_state_new: "new"
+_sn_state_scheduled: "scheduled"
+_sn_state_implement: "implement"
+_sn_state_review: "review"
+_sn_state_closed: "closed"
+_sn_state_canceled: "canceled"

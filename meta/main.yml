@@ -1,0 +1,67 @@
+---
+galaxy_info:
+  role_name: system_patching
+  author: cmedeiro
+  description: >
+    Ultimate cross-platform Ansible role for patching Linux (RHEL, Ubuntu, Debian,
+    SUSE, Amazon Linux, Raspberry Pi) and Windows systems. Supports CVE-based patching,
+    before/after reporting, ServiceNow Change Request integration, and automatic rollback.
+  license: Apache-2.0
+  min_ansible_version: "2.15"
+  platforms:
+    - name: EL
+      versions:
+        - "8"
+        - "9"
+        - "10"
+    - name: Ubuntu
+      versions:
+        - focal
+        - jammy
+        - noble
+    - name: Debian
+      versions:
+        - bullseye
+        - bookworm
+    - name: opensuse
+      versions:
+        - "15.4"
+        - "15.5"
+        - "15.6"
+    - name: Amazon
+      versions:
+        - "2"
+        - "2023"
+    - name: Windows
+      versions:
+        - "2016"
+        - "2019"
+        - "2022"
+        - "2025"
+  galaxy_tags:
+    - patching
+    - security
+    - update
+    - windows
+    - linux
+    - rhel
+    - ubuntu
+    - debian
+    - suse
+    - cve
+    - servicenow
+    - compliance
+
+collections:
+  - name: ansible.posix
+    version: ">=1.5.0"
+  - name: ansible.windows
+    version: ">=2.0.0"
+  - name: community.general
+    version: ">=8.0.0"
+  - name: community.windows
+    version: ">=2.0.0"
+  - name: servicenow.itsm
+    version: ">=2.5.0"
+
+dependencies: []

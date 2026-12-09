@@ -1,0 +1,162 @@
+---
+# =============================================================================
+# SERVICENOW INTEGRATION - Open / Validate Change Request
+# Uses: servicenow.itsm collection
+# Pattern based on: cmedeirorh/aap-workshop-examples/playbooks/linux
+# =============================================================================
+
+# --- Check for existing Change Request ----------------------------------------
+
+- name: ServiceNow | Query for existing open change requests
+  servicenow.itsm.change_request_info:
+    instance:
+      host: "{{ patch_servicenow_instance }}"
+      username: "{{ patch_servicenow_username }}"
+      password: "{{ patch_servicenow_password }}"
+    query:
+      - short_description: STARTSWITH {{ inventory_hostname }}
+        state: "{{ _sn_state_new }}"
+        sys_created_by: "{{ patch_servicenow_username }}"
+  register: _sn_existing_cr
+  when: patch_servicenow_cr_number | length == 0
+
+- name: ServiceNow | Use specified CR number
+  servicenow.itsm.change_request_info:
+    instance:
+      host: "{{ patch_servicenow_instance }}"
+      username: "{{ patch_servicenow_username }}"
+      password: "{{ patch_servicenow_password }}"
+    number: "{{ patch_servicenow_cr_number }}"
+  register: _sn_specified_cr
+  when: patch_servicenow_cr_number | length > 0
+
+# --- Determine if CR exists and resolve the CR number ------------------------
+
+- name: ServiceNow | Set CR exists fact
+  ansible.builtin.set_fact:
+    _sn_cr_exists: >-
+      {{
+        (patch_servicenow_cr_number | length > 0 and _sn_specified_cr.records | default([]) | length > 0)
+        or (_sn_existing_cr.records | default([]) | length > 0)
+      }}
+    _sn_cr_number: >-
+      {{
+        patch_servicenow_cr_number if patch_servicenow_cr_number | length > 0
+        else (_sn_existing_cr.records | default([]) | first | default({}) | attr('number') | default(''))
+      }}
+
+# --- Build pre-patch package list for CR description -------------------------
+
+- name: ServiceNow | Collect available updates for CR description (Linux)
+  ansible.builtin.package_facts:
+    manager: auto
+  when: ansible_os_family != "Windows"
+
+- name: ServiceNow | Query pending updates for CR description (RHEL)
+  ansible.builtin.command:
+    cmd: dnf check-update --quiet
+  register: _sn_pending_updates_raw
+  changed_when: false
+  failed_when: _sn_pending_updates_raw.rc not in [0, 100]
+  when:
+    - ansible_os_family == "RedHat" or ansible_distribution == "Amazon"
+
+- name: ServiceNow | Query pending updates for CR description (Debian)
+  ansible.builtin.command:
+    cmd: apt list --upgradable 2>/dev/null
+  register: _sn_pending_updates_raw
+  changed_when: false
+  when: ansible_os_family == "Debian"
+
+- name: ServiceNow | Query pending updates for CR description (Windows)
+  ansible.windows.win_updates:
+    state: searched
+    category_names: "{{ patch_windows_categories }}"
+  register: _sn_win_pending_updates
+  when: ansible_os_family == "Windows"
+
+# --- Create Change Request if needed -----------------------------------------
+
+- name: ServiceNow | Create new change request
+  servicenow.itsm.change_request:
+    instance:
+      host: "{{ patch_servicenow_instance }}"
+      username: "{{ patch_servicenow_username }}"
+      password: "{{ patch_servicenow_password }}"
+    state: "{{ _sn_state_new }}"
+    type: "{{ patch_servicenow_cr_type | lower }}"
+    category: "{{ patch_servicenow_cr_category }}"
+    priority: "{{ patch_servicenow_cr_priority }}"
+    risk: "{{ patch_servicenow_cr_risk }}"
+    impact: "{{ patch_servicenow_cr_impact }}"
+    assignment_group: "{{ patch_servicenow_cr_assignment_group }}"
+    assigned_to: "{{ patch_servicenow_cr_assigned_to if patch_servicenow_cr_assigned_to | length > 0 else omit }}"
+    short_description: "{{ patch_servicenow_cr_short_description }}"
+    description: |
+      {{ patch_servicenow_cr_description }}
+
+      Host Details:
+        Hostname:        {{ inventory_hostname }}
+        OS:              {{ ansible_distribution }} {{ ansible_distribution_version }}
+        OS Family:       {{ ansible_os_family }}
+        Patch Mode:      {{ patch_mode }}
+        {% if patch_mode == 'cve' %}CVE IDs:         {{ patch_cve_ids | join(', ') }}{% endif %}
+        Allow Reboot:    {{ patch_allow_reboot }}
+        Initiated:       {{ ansible_date_time.iso8601 }}
+        Initiated By:    {{ lookup('env', 'USER') | default('ansible') }}
+
+      {% if ansible_os_family != 'Windows' and _sn_pending_updates_raw is defined %}
+      Pending Updates:
+      {% for line in _sn_pending_updates_raw.stdout_lines | default([]) %}
+        {{ line }}
+      {% endfor %}
+      {% elif ansible_os_family == 'Windows' and _sn_win_pending_updates is defined %}
+      Pending Windows Updates: {{ _sn_win_pending_updates.found_update_count | default(0) }} update(s)
+      {% for kb, details in (_sn_win_pending_updates.updates | default({})).items() %}
+        - {{ details.title | default(kb) }} ({{ kb }})
+      {% endfor %}
+      {% endif %}
+  register: _sn_created_cr
+  when:
+    - not _sn_cr_exists | bool
+    - patch_servicenow_cr_create | bool
+
+- name: ServiceNow | Store created CR number
+  ansible.builtin.set_fact:
+    _sn_cr_number: "{{ _sn_created_cr.record.number }}"
+    _sn_cr_sys_id: "{{ _sn_created_cr.record.sys_id }}"
+  when:
+    - _sn_created_cr is defined
+    - _sn_created_cr.record is defined
+
+- name: ServiceNow | Display Change Request number
+  ansible.builtin.debug:
+    msg: "ServiceNow Change Request: {{ _sn_cr_number }} (instance: {{ patch_servicenow_instance }})"
+  when: _sn_cr_number is defined and _sn_cr_number | length > 0
+
+# --- Validate CR state if enforcement enabled --------------------------------
+
+- name: ServiceNow | Query CR state for enforcement check
+  servicenow.itsm.change_request_info:
+    instance:
+      host: "{{ patch_servicenow_instance }}"
+      username: "{{ patch_servicenow_username }}"
+      password: "{{ patch_servicenow_password }}"
+    number: "{{ _sn_cr_number }}"
+  register: _sn_cr_state_check
+  when:
+    - patch_servicenow_enforce_cr_state | bool
+    - _sn_cr_number is defined
+    - _sn_cr_number | length > 0
+
+- name: ServiceNow | Fail if CR is not in approved state
+  ansible.builtin.fail:
+    msg: >
+      Change Request {{ _sn_cr_number }} is in state
+      '{{ _sn_cr_state_check.records | first | attr('state') | default('unknown') }}'.
+      Patching requires CR state to be one of: {{ patch_servicenow_cr_approved_states | join(', ') }}.
+      Please get the CR approved before running patching.
+  when:
+    - patch_servicenow_enforce_cr_state | bool
+    - _sn_cr_state_check is defined
+    - (_sn_cr_state_check.records | first | attr('state') | default('')) not in patch_servicenow_cr_approved_states

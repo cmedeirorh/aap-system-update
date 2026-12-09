@@ -1,0 +1,49 @@
+---
+# Example: Security patching with full ServiceNow Change Request workflow
+# Usage: ansible-playbook -i inventory patch_with_servicenow.yml \
+#          -e @servicenow_creds.yml --vault-password-file vault_pass.txt
+#
+# servicenow_creds.yml (vault-encrypted):
+#   patch_servicenow_instance: "https://mycompany.service-now.com"
+#   patch_servicenow_username: "ansible-svc"
+#   patch_servicenow_password: "supersecret"
+
+- name: Security patching with ServiceNow integration
+  hosts: linux_servers:windows_servers
+  become: true
+  gather_facts: true
+
+  vars:
+    # Patch settings
+    patch_mode: security
+    patch_min_severity: moderate
+    patch_allow_reboot: true
+    patch_generate_report: true
+    patch_report_formats:
+      - html
+      - json
+
+    # ServiceNow
+    patch_servicenow_enabled: true
+    patch_servicenow_cr_create: true
+    patch_servicenow_cr_type: standard
+    patch_servicenow_cr_category: Software
+    patch_servicenow_cr_priority: "3"
+    patch_servicenow_cr_risk: low
+    patch_servicenow_cr_impact: "3"
+    patch_servicenow_cr_assignment_group: "Linux Operations"
+    patch_servicenow_close_cr: true
+    patch_servicenow_close_code: successful
+
+    # Enforce that CR must be in scheduled/implement state before applying
+    patch_servicenow_enforce_cr_state: false
+
+    # Snapshot before patching (VMware example)
+    patch_snapshot_enabled: false
+    patch_snapshot_provider: none
+
+    # Notify on completion
+    patch_notify_enabled: false
+
+  roles:
+    - role: system_patching

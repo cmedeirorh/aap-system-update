@@ -1,0 +1,190 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Patch Report - {{ inventory_hostname }} - {{ ansible_date_time.date }}</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: 'Segoe UI', Arial, sans-serif; background: #f5f6fa; color: #333; line-height: 1.6; }
+  .container { max-width: 1100px; margin: 30px auto; padding: 0 20px; }
+  .header { background: linear-gradient(135deg, #1a1a2e 0%, #16213e 50%, #0f3460 100%);
+            color: white; padding: 30px; border-radius: 12px 12px 0 0; }
+  .header h1 { font-size: 1.8em; margin-bottom: 5px; }
+  .header .subtitle { opacity: 0.8; font-size: 0.95em; }
+  .status-badge { display: inline-block; padding: 6px 18px; border-radius: 20px;
+                  font-weight: bold; font-size: 0.9em; margin-top: 10px; }
+  .status-success { background: #27ae60; color: white; }
+  .status-failed  { background: #e74c3c; color: white; }
+  .card { background: white; border-radius: 8px; padding: 25px; margin: 20px 0;
+          box-shadow: 0 2px 8px rgba(0,0,0,0.08); }
+  .card h2 { font-size: 1.1em; color: #0f3460; border-bottom: 2px solid #e8ecf0;
+             padding-bottom: 10px; margin-bottom: 18px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 15px; }
+  .stat-box { background: #f8f9fb; border: 1px solid #e8ecf0; border-radius: 8px;
+              padding: 15px; text-align: center; }
+  .stat-box .value { font-size: 2em; font-weight: bold; color: #0f3460; }
+  .stat-box .label { font-size: 0.8em; color: #666; margin-top: 4px; }
+  table { width: 100%; border-collapse: collapse; font-size: 0.9em; }
+  th { background: #f0f4f8; color: #0f3460; padding: 10px 14px; text-align: left;
+       font-weight: 600; border-bottom: 2px solid #d0d9e6; }
+  td { padding: 9px 14px; border-bottom: 1px solid #eef0f3; }
+  tr:hover td { background: #f9fbfd; }
+  .kv-table td:first-child { font-weight: 600; color: #555; width: 220px; }
+  .pill { display: inline-block; padding: 2px 10px; border-radius: 12px;
+          font-size: 0.8em; font-weight: 600; }
+  .pill-green  { background: #d5f5e3; color: #1e8449; }
+  .pill-blue   { background: #d6eaf8; color: #1a5276; }
+  .pill-orange { background: #fdebd0; color: #935116; }
+  .pill-red    { background: #fadbd8; color: #922b21; }
+  .footer { text-align: center; color: #aaa; font-size: 0.8em; padding: 20px; }
+  .diff-section { font-family: monospace; font-size: 0.85em; }
+  .pkg-added    { color: #27ae60; }
+  .pkg-removed  { color: #e74c3c; }
+  .pkg-updated  { color: #2980b9; }
+  .cve-list { display: flex; flex-wrap: wrap; gap: 8px; }
+  .cve-tag { background: #fff3cd; border: 1px solid #ffc107; color: #856404;
+             padding: 3px 10px; border-radius: 4px; font-family: monospace; font-size: 0.85em; }
+</style>
+</head>
+<body>
+<div class="container">
+
+  <!-- HEADER -->
+  <div class="header">
+    <h1>System Patch Report</h1>
+    <div class="subtitle">{{ inventory_hostname }} &nbsp;|&nbsp; {{ ansible_date_time.iso8601 }}</div>
+    <div class="status-badge status-{{ _patch_post_report.status | default('success') }}">
+      {{ _patch_post_report.status | default('success') | upper }}
+    </div>
+  </div>
+
+  <!-- STATS GRID -->
+  <div class="card">
+    <h2>Summary</h2>
+    <div class="grid">
+      <div class="stat-box">
+        <div class="value">{{ _patch_post_report.packages_updated_count | default(0) }}</div>
+        <div class="label">Packages Updated</div>
+      </div>
+      <div class="stat-box">
+        <div class="value">{{ 'YES' if _patch_post_report.rebooted else 'NO' }}</div>
+        <div class="label">System Rebooted</div>
+      </div>
+      <div class="stat-box">
+        <div class="value">{{ patch_cve_ids | length if patch_mode == 'cve' else '-' }}</div>
+        <div class="label">CVEs Addressed</div>
+      </div>
+      <div class="stat-box">
+        <div class="value">{{ _patch_post_report.servicenow_cr | default('N/A') }}</div>
+        <div class="label">ServiceNow CR</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- SYSTEM INFO -->
+  <div class="card">
+    <h2>System Information</h2>
+    <table class="kv-table">
+      <tr><td>Hostname</td><td>{{ inventory_hostname }}</td></tr>
+      <tr><td>OS / Distribution</td><td>{{ ansible_distribution }} {{ ansible_distribution_version }} ({{ ansible_os_family }})</td></tr>
+      <tr><td>Architecture</td><td>{{ ansible_architecture }}</td></tr>
+      <tr><td>Kernel (before)</td><td><code>{{ _patch_post_report.kernel_before | default('unknown') }}</code></td></tr>
+      <tr><td>Kernel (after)</td><td><code>{{ _patch_post_report.kernel_after | default('unknown') }}</code>
+        {% if _patch_post_report.kernel_before != _patch_post_report.kernel_after %}
+        <span class="pill pill-orange">kernel updated</span>
+        {% endif %}
+      </td></tr>
+      <tr><td>IP Address</td><td>{{ ansible_default_ipv4.address | default('unknown') }}</td></tr>
+{% if ansible_virtualization_type is defined %}
+      <tr><td>Virtualization</td><td>{{ ansible_virtualization_type }} / {{ ansible_virtualization_role | default('unknown') }}</td></tr>
+{% endif %}
+    </table>
+  </div>
+
+  <!-- PATCH DETAILS -->
+  <div class="card">
+    <h2>Patch Details</h2>
+    <table class="kv-table">
+      <tr><td>Patch Mode</td><td><span class="pill pill-blue">{{ patch_mode }}</span></td></tr>
+      <tr><td>Patch Time (start)</td><td>{{ _patch_pre_report.timestamp | default('unknown') }}</td></tr>
+      <tr><td>Patch Time (end)</td><td>{{ _patch_post_report.timestamp | default('unknown') }}</td></tr>
+      <tr><td>Minimum Severity</td><td>{{ patch_min_severity }}</td></tr>
+      <tr><td>Allow Reboot</td><td>{{ patch_allow_reboot }}</td></tr>
+      <tr><td>Rebooted</td><td>
+        {% if _patch_post_report.rebooted %}
+        <span class="pill pill-orange">Yes</span>
+        {% else %}
+        <span class="pill pill-green">No</span>
+        {% endif %}
+      </td></tr>
+      <tr><td>Snapshot Provider</td><td>{{ patch_snapshot_provider }}</td></tr>
+      <tr><td>Initiated By</td><td>{{ _patch_pre_report.ansible_user | default('ansible') }}</td></tr>
+      <tr><td>Ansible Version</td><td>{{ _patch_pre_report.ansible_version | default('unknown') }}</td></tr>
+    </table>
+  </div>
+
+  <!-- CVE DETAILS -->
+{% if patch_mode == 'cve' and patch_cve_ids | length > 0 %}
+  <div class="card">
+    <h2>CVE Remediation</h2>
+    <div class="cve-list">
+      {% for cve in patch_cve_ids %}
+      <span class="cve-tag">{{ cve }}</span>
+      {% endfor %}
+    </div>
+    <br>
+    <table>
+      <tr><th>CVE ID</th><th>Packages Resolved</th></tr>
+      {% for cve in patch_cve_ids %}
+      <tr>
+        <td><code>{{ cve }}</code></td>
+        <td>{{ _patch_cve_resolved_packages | default([]) | join(', ') }}</td>
+      </tr>
+      {% endfor %}
+    </table>
+  </div>
+{% endif %}
+
+  <!-- UPDATED PACKAGES -->
+{% if _patch_post_report.packages_updated | default([]) | length > 0 %}
+  <div class="card">
+    <h2>Updated Packages ({{ _patch_post_report.packages_updated_count | default(0) }})</h2>
+    <div class="diff-section">
+      <table>
+        <tr><th>#</th><th>Package Name</th></tr>
+        {% for pkg in _patch_post_report.packages_updated | default([]) %}
+        <tr><td>{{ loop.index }}</td><td class="pkg-updated">{{ pkg }}</td></tr>
+        {% endfor %}
+      </table>
+    </div>
+  </div>
+{% else %}
+  <div class="card">
+    <h2>Updated Packages</h2>
+    <p style="color:#666;">No package changes detected, or the system was already up to date.</p>
+  </div>
+{% endif %}
+
+  <!-- SERVICENOW -->
+{% if patch_servicenow_enabled | bool %}
+  <div class="card">
+    <h2>ServiceNow Change Request</h2>
+    <table class="kv-table">
+      <tr><td>Instance</td><td>{{ patch_servicenow_instance }}</td></tr>
+      <tr><td>CR Number</td><td><strong>{{ _sn_cr_number | default('N/A') }}</strong></td></tr>
+      <tr><td>CR State</td><td><span class="pill pill-green">closed</span></td></tr>
+      <tr><td>Close Code</td><td>{{ patch_servicenow_close_code }}</td></tr>
+    </table>
+  </div>
+{% endif %}
+
+  <!-- FOOTER -->
+  <div class="footer">
+    Generated by <strong>ansible-role-system-patching</strong> using Ansible Automation Platform &nbsp;|&nbsp;
+    {{ ansible_date_time.iso8601 }}
+  </div>
+
+</div>
+</body>
+</html>

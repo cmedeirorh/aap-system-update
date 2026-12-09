@@ -1,0 +1,177 @@
+---
+# =============================================================================
+# POST-PATCH REPORT GENERATION
+# =============================================================================
+
+- name: Report | Ensure report output directory exists (controller)
+  ansible.builtin.file:
+    path: "{{ patch_report_dest_dir }}"
+    state: directory
+    mode: "0755"
+  delegate_to: localhost
+  run_once: false
+  tags: [report]
+
+# --- Post-patch data collection (Linux) --------------------------------------
+
+- name: Report | Get post-patch OS info (Linux)
+  ansible.builtin.command:
+    cmd: "{{ item }}"
+  register: _report_post_os_info_raw
+  changed_when: false
+  failed_when: false
+  loop:
+    - "uname -r"
+    - "uptime -p"
+  when: ansible_os_family != "Windows"
+  tags: [report]
+
+# --- Compute package diff ----------------------------------------------------
+
+- name: Report | Compute updated packages (Linux rpm-based)
+  ansible.builtin.set_fact:
+    _patch_updated_packages: >-
+      {{
+        (_patch_post_packages | default({})).keys() | list
+        | difference((_patch_pre_packages | default({})).keys() | list)
+      }}
+  when:
+    - ansible_os_family in ['RedHat', 'Suse'] or ansible_distribution == 'Amazon'
+    - _patch_pre_packages is defined
+    - _patch_post_packages is defined
+  tags: [report]
+
+- name: Report | Compute updated packages (Debian)
+  ansible.builtin.set_fact:
+    _patch_updated_packages: >-
+      {{
+        (_patch_post_packages | default({})).keys() | list
+        | difference((_patch_pre_packages | default({})).keys() | list)
+      }}
+  when:
+    - ansible_os_family == 'Debian'
+    - _patch_pre_packages is defined
+    - _patch_post_packages is defined
+  tags: [report]
+
+# --- Build post-patch report data bundle -------------------------------------
+
+- name: Report | Store post-patch data bundle
+  ansible.builtin.set_fact:
+    _patch_post_report:
+      timestamp: "{{ ansible_date_time.iso8601 }}"
+      hostname: "{{ inventory_hostname }}"
+      os_family: "{{ ansible_os_family }}"
+      distribution: "{{ ansible_distribution }}"
+      distribution_version: "{{ ansible_distribution_version }}"
+      architecture: "{{ ansible_architecture }}"
+      kernel_before: "{{ _patch_pre_report.kernel | default('unknown') }}"
+      kernel_after: "{{ _patch_kernel_version | default(ansible_kernel) }}"
+      patch_mode: "{{ patch_mode }}"
+      cve_ids: "{{ patch_cve_ids }}"
+      rebooted: "{{ _patch_rebooted | default(false) }}"
+      servicenow_cr: "{{ _sn_cr_number | default('N/A') }}"
+      packages_updated_count: "{{ _patch_updated_packages | default([]) | length }}"
+      packages_updated: "{{ _patch_updated_packages | default([]) }}"
+      windows_updates_installed: "{{ _patch_win_installed_count | default(omit) }}"
+      windows_updates_failed: "{{ _patch_win_failed_count | default(omit) }}"
+      status: success
+  tags: [report]
+
+# --- Generate HTML report ----------------------------------------------------
+
+- name: Report | Generate HTML report
+  ansible.builtin.template:
+    src: patch_report.html.j2
+    dest: "{{ patch_report_tmp_dir }}/{{ _patch_report_prefix }}.html"
+    mode: "0644"
+  when:
+    - "'html' in patch_report_formats"
+    - ansible_os_family != "Windows"
+  tags: [report]
+
+- name: Report | Generate HTML report (Windows)
+  ansible.windows.win_template:
+    src: patch_report.html.j2
+    dest: "{{ patch_report_tmp_dir | regex_replace('/', '\\\\') }}\\{{ _patch_report_prefix }}.html"
+  when:
+    - "'html' in patch_report_formats"
+    - ansible_os_family == "Windows"
+  tags: [report]
+
+# --- Generate text report ----------------------------------------------------
+
+- name: Report | Generate text report
+  ansible.builtin.template:
+    src: patch_report.txt.j2
+    dest: "{{ patch_report_tmp_dir }}/{{ _patch_report_prefix }}.txt"
+    mode: "0644"
+  when:
+    - "'txt' in patch_report_formats"
+    - ansible_os_family != "Windows"
+  tags: [report]
+
+# --- Generate JSON report ----------------------------------------------------
+
+- name: Report | Generate JSON report
+  ansible.builtin.copy:
+    content: |
+      {{ {'pre': _patch_pre_report, 'post': _patch_post_report} | to_nice_json }}
+    dest: "{{ patch_report_tmp_dir }}/{{ _patch_report_prefix }}.json"
+    mode: "0644"
+  when:
+    - "'json' in patch_report_formats"
+    - ansible_os_family != "Windows"
+  tags: [report]
+
+# --- Fetch reports to controller ---------------------------------------------
+
+- name: Report | Fetch HTML report to controller
+  ansible.builtin.fetch:
+    src: "{{ patch_report_tmp_dir }}/{{ _patch_report_prefix }}.html"
+    dest: "{{ patch_report_dest_dir }}/"
+    flat: false
+  when:
+    - "'html' in patch_report_formats"
+    - ansible_os_family != "Windows"
+  tags: [report]
+
+- name: Report | Fetch text report to controller
+  ansible.builtin.fetch:
+    src: "{{ patch_report_tmp_dir }}/{{ _patch_report_prefix }}.txt"
+    dest: "{{ patch_report_dest_dir }}/"
+    flat: false
+  when:
+    - "'txt' in patch_report_formats"
+    - ansible_os_family != "Windows"
+  tags: [report]
+
+- name: Report | Fetch JSON report to controller
+  ansible.builtin.fetch:
+    src: "{{ patch_report_tmp_dir }}/{{ _patch_report_prefix }}.json"
+    dest: "{{ patch_report_dest_dir }}/"
+    flat: false
+  when:
+    - "'json' in patch_report_formats"
+    - ansible_os_family != "Windows"
+  tags: [report]
+
+# --- Print summary to console ------------------------------------------------
+
+- name: Report | Print patching summary
+  ansible.builtin.debug:
+    msg: |
+      ============================================================
+      PATCH REPORT SUMMARY - {{ inventory_hostname }}
+      ============================================================
+      OS:            {{ ansible_distribution }} {{ ansible_distribution_version }}
+      Patch Mode:    {{ patch_mode }}
+      Status:        SUCCESS
+      Rebooted:      {{ _patch_rebooted | default(false) }}
+      Kernel Before: {{ _patch_pre_report.kernel | default('unknown') }}
+      Kernel After:  {{ _patch_kernel_version | default('unknown') }}
+      Pkgs Updated:  {{ _patch_updated_packages | default([]) | length }}
+      ServiceNow CR: {{ _sn_cr_number | default('N/A') }}
+      Report saved:  {{ patch_report_dest_dir }}/{{ inventory_hostname }}/{{ patch_report_tmp_dir }}/{{ _patch_report_prefix }}.*
+      ============================================================
+  tags: [report]

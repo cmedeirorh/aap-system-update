@@ -1,0 +1,187 @@
+---
+# =============================================================================
+# AMAZON LINUX 2 / AMAZON LINUX 2023 PATCHING
+# AL2:    yum + amazon-linux-extras
+# AL2023: dnf (same as RHEL 9 approach, no yum)
+# =============================================================================
+
+- name: Amazon | Detect Amazon Linux version
+  ansible.builtin.set_fact:
+    _al_version: "{{ ansible_distribution_major_version | int }}"
+    _al_use_dnf: "{{ ansible_distribution_major_version | int >= 2023 }}"
+
+- name: Amazon | Display platform info
+  ansible.builtin.debug:
+    msg: "Patching Amazon Linux {{ ansible_distribution_version }} (manager: {{ 'dnf' if _al_use_dnf | bool else 'yum' }})"
+
+# --- Collect pre-patch data ---------------------------------------------------
+
+- name: Amazon | Collect pre-patch installed packages
+  ansible.builtin.package_facts:
+    manager: rpm
+
+- name: Amazon | Store pre-patch package list
+  ansible.builtin.set_fact:
+    _patch_pre_packages: "{{ ansible_facts.packages }}"
+  tags: [report]
+
+# --- Apply patches via DNF (AL2023) ------------------------------------------
+
+- name: Amazon Linux 2023 | Apply security updates
+  ansible.builtin.dnf:
+    name: "*"
+    state: latest
+    security: true
+    update_only: true
+    exclude: "{{ patch_exclude_packages }}"
+    update_cache: true
+  register: _amazon_patch_result
+  when:
+    - _al_use_dnf | bool
+    - patch_mode == "security"
+  notify: Reboot linux host
+
+- name: Amazon Linux 2023 | Apply all updates
+  ansible.builtin.dnf:
+    name: "*"
+    state: latest
+    update_only: true
+    exclude: "{{ patch_exclude_packages }}"
+    update_cache: true
+  register: _amazon_patch_result
+  when:
+    - _al_use_dnf | bool
+    - patch_mode == "all"
+  notify: Reboot linux host
+
+- name: Amazon Linux 2023 | Apply CVE-specific packages
+  ansible.builtin.dnf:
+    name: "{{ _patch_cve_resolved_packages | default([]) }}"
+    state: latest
+    update_only: true
+  register: _amazon_patch_result
+  when:
+    - _al_use_dnf | bool
+    - patch_mode == "cve"
+    - _patch_cve_resolved_packages is defined
+    - _patch_cve_resolved_packages | length > 0
+  notify: Reboot linux host
+
+- name: Amazon Linux 2023 | Apply custom package list
+  ansible.builtin.dnf:
+    name: "{{ patch_package_list }}"
+    state: latest
+    update_only: true
+  register: _amazon_patch_result
+  when:
+    - _al_use_dnf | bool
+    - patch_mode == "custom"
+  notify: Reboot linux host
+
+# --- Apply patches via YUM (AL2) ---------------------------------------------
+
+- name: Amazon Linux 2 | Apply security updates
+  ansible.builtin.yum:
+    name: "*"
+    state: latest
+    security: true
+    update_only: true
+    exclude: "{{ patch_exclude_packages }}"
+    update_cache: true
+  register: _amazon_patch_result
+  when:
+    - not (_al_use_dnf | bool)
+    - patch_mode == "security"
+  notify: Reboot linux host
+
+- name: Amazon Linux 2 | Apply all updates
+  ansible.builtin.yum:
+    name: "*"
+    state: latest
+    update_only: true
+    exclude: "{{ patch_exclude_packages }}"
+    update_cache: true
+  register: _amazon_patch_result
+  when:
+    - not (_al_use_dnf | bool)
+    - patch_mode == "all"
+  notify: Reboot linux host
+
+- name: Amazon Linux 2 | Apply CVE-specific packages
+  ansible.builtin.yum:
+    name: "{{ _patch_cve_resolved_packages | default([]) }}"
+    state: latest
+    update_only: true
+  register: _amazon_patch_result
+  when:
+    - not (_al_use_dnf | bool)
+    - patch_mode == "cve"
+    - _patch_cve_resolved_packages is defined
+    - _patch_cve_resolved_packages | length > 0
+  notify: Reboot linux host
+
+- name: Amazon Linux 2 | Apply custom package list
+  ansible.builtin.yum:
+    name: "{{ patch_package_list }}"
+    state: latest
+    update_only: true
+  register: _amazon_patch_result
+  when:
+    - not (_al_use_dnf | bool)
+    - patch_mode == "custom"
+  notify: Reboot linux host
+
+# --- Check if reboot is required ----------------------------------------------
+
+- name: Amazon | Ensure yum-utils/dnf-utils for needs-restarting
+  ansible.builtin.package:
+    name: "{{ 'dnf-utils' if _al_use_dnf | bool else 'yum-utils' }}"
+    state: present
+
+- name: Amazon | Check if reboot is required
+  ansible.builtin.command:
+    cmd: needs-restarting -r
+  register: _amazon_reboot_required
+  changed_when: false
+  failed_when: false
+
+- name: Amazon | Set reboot required fact
+  ansible.builtin.set_fact:
+    _patch_reboot_required: >-
+      {{ _amazon_reboot_required.rc == 1 or patch_force_reboot | bool }}
+
+- name: Amazon | Reboot if required
+  ansible.builtin.reboot:
+    reboot_timeout: "{{ patch_reboot_timeout }}"
+    pre_reboot_delay: "{{ patch_pre_reboot_delay }}"
+    post_reboot_delay: "{{ patch_post_reboot_delay }}"
+    test_command: whoami
+  when:
+    - patch_allow_reboot | bool
+    - _patch_reboot_required | bool
+
+# --- Collect post-patch data --------------------------------------------------
+
+- name: Amazon | Collect post-patch installed packages
+  ansible.builtin.package_facts:
+    manager: rpm
+  tags: [report]
+
+- name: Amazon | Store post-patch data
+  ansible.builtin.set_fact:
+    _patch_post_packages: "{{ ansible_facts.packages }}"
+    _patch_result: "{{ _amazon_patch_result | default({}) }}"
+    _patch_rebooted: "{{ _patch_reboot_required | default(false) }}"
+  tags: [report]
+
+- name: Amazon | Get kernel version after patching
+  ansible.builtin.command:
+    cmd: uname -r
+  register: _amazon_kernel_version
+  changed_when: false
+  tags: [report]
+
+- name: Amazon | Store kernel info
+  ansible.builtin.set_fact:
+    _patch_kernel_version: "{{ _amazon_kernel_version.stdout }}"
+  tags: [report]

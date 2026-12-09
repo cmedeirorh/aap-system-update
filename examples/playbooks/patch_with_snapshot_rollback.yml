@@ -1,0 +1,32 @@
+---
+# Example: Patching with VMware snapshot + automatic rollback on failure
+# Usage: ansible-playbook -i inventory patch_with_snapshot_rollback.yml \
+#          -e @vmware_creds.yml --vault-password-file vault_pass.txt
+
+- name: Security patching with snapshot and rollback
+  hosts: vmware_linux_vms
+  become: true
+  gather_facts: true
+
+  vars:
+    patch_mode: security
+    patch_allow_reboot: true
+    patch_generate_report: true
+
+    # VMware Snapshot
+    patch_snapshot_enabled: true
+    patch_snapshot_provider: vmware
+    patch_snapshot_cleanup_on_success: false  # Keep snapshot for 24h after success
+
+    # VMware credentials (vault-encrypted)
+    patch_vmware_hostname: "vcenter.example.com"
+    patch_vmware_username: "ansible-svc@vsphere.local"
+    patch_vmware_password: "{{ vault_vmware_password }}"
+    patch_vmware_datacenter: "DC-Primary"
+    patch_vmware_validate_certs: true
+
+    # Auto-rollback if patching fails
+    patch_rollback_on_failure: true
+
+  roles:
+    - role: system_patching

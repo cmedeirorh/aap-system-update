@@ -1,0 +1,73 @@
+---
+# Move CR through review → closed after successful patching
+
+- name: ServiceNow | Build patch summary for close notes
+  ansible.builtin.set_fact:
+    _sn_close_notes: |
+      Automated patching completed successfully on {{ inventory_hostname }}.
+
+      Summary:
+        Host:         {{ inventory_hostname }}
+        OS:           {{ ansible_distribution }} {{ ansible_distribution_version }}
+        Patch Mode:   {{ patch_mode }}
+        Rebooted:     {{ _patch_rebooted | default(false) }}
+        Completed:    {{ ansible_date_time.iso8601 }}
+
+      {% if ansible_os_family == 'Windows' %}
+      Windows Updates Installed: {{ _patch_win_installed_count | default(0) }}
+      {% if _patch_win_updates is defined %}
+      Installed KBs:
+      {% for kb, details in (_patch_win_updates | default({})).items() %}
+        - {{ details.title | default(kb) }} ({{ kb }})
+      {% endfor %}
+      {% endif %}
+      {% else %}
+      Kernel Version: {{ _patch_kernel_version | default('unknown') }}
+      {% if _patch_result.results is defined %}
+      Updated Packages:
+      {% for pkg in (_patch_result.results | default([]) | selectattr('changed', 'equalto', true) | list) %}
+        - {{ pkg.item | default('unknown') }}
+      {% endfor %}
+      {% endif %}
+      {% endif %}
+
+- name: ServiceNow | Move CR to review state
+  servicenow.itsm.change_request:
+    instance:
+      host: "{{ patch_servicenow_instance }}"
+      username: "{{ patch_servicenow_username }}"
+      password: "{{ patch_servicenow_password }}"
+    number: "{{ _sn_cr_number }}"
+    state: review
+    other:
+      work_notes: "Patching complete, moving to review state."
+  register: _sn_review_result
+  when:
+    - _sn_cr_number is defined
+    - _sn_cr_number | length > 0
+  retries: 3
+  delay: 10
+  until: _sn_review_result is not failed
+
+- name: ServiceNow | Close CR as successful
+  servicenow.itsm.change_request:
+    instance:
+      host: "{{ patch_servicenow_instance }}"
+      username: "{{ patch_servicenow_username }}"
+      password: "{{ patch_servicenow_password }}"
+    number: "{{ _sn_cr_number }}"
+    state: closed
+    close_code: "{{ patch_servicenow_close_code }}"
+    close_notes: "{{ _sn_close_notes }}"
+  register: _sn_close_result
+  when:
+    - _sn_cr_number is defined
+    - _sn_cr_number | length > 0
+  retries: 3
+  delay: 10
+  until: _sn_close_result is not failed
+
+- name: ServiceNow | Display CR closure status
+  ansible.builtin.debug:
+    msg: "Change Request {{ _sn_cr_number }} closed as '{{ patch_servicenow_close_code }}'"
+  when: _sn_cr_number is defined and _sn_cr_number | length > 0

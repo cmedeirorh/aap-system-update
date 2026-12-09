@@ -1,0 +1,63 @@
+---
+# =============================================================================
+# NOTIFICATIONS - Slack / Email / Webhook
+# =============================================================================
+
+- name: Notify | Build notification message
+  ansible.builtin.set_fact:
+    _notify_message: |
+      *Patch Report: {{ inventory_hostname }}*
+      Status: SUCCESS ✅
+      OS: {{ ansible_distribution }} {{ ansible_distribution_version }}
+      Patch Mode: {{ patch_mode }}
+      Packages Updated: {{ _patch_updated_packages | default([]) | length }}
+      Rebooted: {{ _patch_rebooted | default(false) }}
+      Kernel: {{ _patch_pre_report.kernel | default('?') }} → {{ _patch_kernel_version | default('?') }}
+      ServiceNow CR: {{ _sn_cr_number | default('N/A') }}
+      Completed: {{ ansible_date_time.iso8601 }}
+
+# --- Slack notification ------------------------------------------------------
+
+- name: Notify | Send Slack notification
+  community.general.slack:
+    token: "{{ patch_slack_webhook_url | regex_replace('https://hooks.slack.com/services/', '') }}"
+    msg: "{{ _notify_message }}"
+    channel: "{{ patch_slack_channel }}"
+    username: "{{ patch_slack_username }}"
+    icon_emoji: ":white_check_mark:"
+    color: good
+  delegate_to: localhost
+  when: patch_notify_method == "slack"
+  ignore_errors: true
+
+# --- Email notification ------------------------------------------------------
+
+- name: Notify | Send email notification
+  community.general.mail:
+    host: "{{ patch_email_smtp_host }}"
+    port: "{{ patch_email_smtp_port }}"
+    to: "{{ patch_email_to }}"
+    from: "{{ patch_email_from }}"
+    subject: "Patch Complete: {{ inventory_hostname }} - SUCCESS"
+    body: "{{ _notify_message }}"
+  delegate_to: localhost
+  when: patch_notify_method == "email"
+  ignore_errors: true
+
+# --- Generic webhook notification --------------------------------------------
+
+- name: Notify | Send webhook notification
+  ansible.builtin.uri:
+    url: "{{ patch_webhook_url }}"
+    method: POST
+    body_format: json
+    body:
+      hostname: "{{ inventory_hostname }}"
+      status: "success"
+      message: "{{ _notify_message }}"
+      patch_mode: "{{ patch_mode }}"
+      rebooted: "{{ _patch_rebooted | default(false) }}"
+      timestamp: "{{ ansible_date_time.iso8601 }}"
+  delegate_to: localhost
+  when: patch_notify_method == "webhook"
+  ignore_errors: true

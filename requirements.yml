@@ -1,0 +1,29 @@
+---
+collections:
+  - name: ansible.posix
+    version: ">=1.5.0"
+
+  - name: ansible.windows
+    version: ">=2.0.0"
+
+  - name: community.general
+    version: ">=8.0.0"
+
+  - name: community.windows
+    version: ">=2.0.0"
+
+  - name: servicenow.itsm
+    version: ">=2.5.0"
+    source: https://cloud.redhat.com/api/automation-hub/
+
+  # Optional: required only for VMware snapshots
+  # - name: community.vmware
+  #   version: ">=4.0.0"
+
+  # Optional: required only for AWS snapshots
+  # - name: amazon.aws
+  #   version: ">=7.0.0"
+
+  # Optional: required only for Azure snapshots
+  # - name: azure.azcollection
+  #   version: ">=1.19.0"

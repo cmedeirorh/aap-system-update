@@ -1,0 +1,142 @@
+---
+# =============================================================================
+# WINDOWS PATCHING
+# Uses: ansible.windows.win_updates
+# =============================================================================
+
+- name: Windows | Display platform info
+  ansible.builtin.debug:
+    msg: "Patching {{ ansible_distribution }} {{ ansible_distribution_version }} ({{ ansible_distribution_major_version }})"
+
+# --- Collect pre-patch data ---------------------------------------------------
+
+- name: Windows | Collect pre-patch hotfixes
+  ansible.windows.win_shell:
+    _raw_params: Get-HotFix | Select-Object HotFixID, InstalledOn, Description | ConvertTo-Json
+  register: _win_pre_hotfixes_raw
+  changed_when: false
+  tags: [report]
+
+- name: Windows | Parse pre-patch hotfixes
+  ansible.builtin.set_fact:
+    _win_pre_hotfixes: "{{ _win_pre_hotfixes_raw.stdout | from_json }}"
+    _patch_pre_packages: "{{ _win_pre_hotfixes_raw.stdout | from_json }}"
+  tags: [report]
+
+- name: Windows | List pending updates before patching
+  ansible.windows.win_updates:
+    state: searched
+    category_names: "{{ patch_windows_categories }}"
+    reject_list: "{{ patch_windows_reject_kbs }}"
+    accept_list: "{{ patch_windows_accept_kbs if patch_windows_accept_kbs | length > 0 else omit }}"
+    log_path: "{{ patch_windows_log_path }}"
+  register: _win_pending_updates
+  tags: [report]
+
+- name: Windows | Display pending update count
+  ansible.builtin.debug:
+    msg: "Found {{ _win_pending_updates.found_update_count }} pending update(s) for {{ inventory_hostname }}"
+  tags: [report]
+
+# --- Apply: security / critical updates (default Windows mode) ---------------
+
+- name: Windows | Apply security and critical updates
+  ansible.windows.win_updates:
+    category_names: "{{ patch_windows_categories }}"
+    reject_list: "{{ patch_windows_reject_kbs }}"
+    accept_list: "{{ patch_windows_accept_kbs if patch_windows_accept_kbs | length > 0 else omit }}"
+    log_path: "{{ patch_windows_log_path }}"
+    reboot: false
+  register: _win_patch_result
+  when: patch_mode in ['security', 'all']
+
+# --- Apply: CVE-specific updates (KB lookup) ---------------------------------
+
+- name: Windows | Apply specific KB updates for CVEs
+  ansible.windows.win_updates:
+    category_names:
+      - SecurityUpdates
+      - CriticalUpdates
+      - UpdateRollups
+      - Updates
+    accept_list: "{{ _patch_cve_resolved_packages | default([]) }}"
+    log_path: "{{ patch_windows_log_path }}"
+    reboot: false
+  register: _win_patch_result
+  when:
+    - patch_mode == "cve"
+    - _patch_cve_resolved_packages is defined
+    - _patch_cve_resolved_packages | length > 0
+
+# --- Apply: custom KB list ---------------------------------------------------
+
+- name: Windows | Apply custom KB list
+  ansible.windows.win_updates:
+    category_names:
+      - SecurityUpdates
+      - CriticalUpdates
+      - UpdateRollups
+      - Updates
+    accept_list: "{{ patch_package_list }}"
+    log_path: "{{ patch_windows_log_path }}"
+    reboot: false
+  register: _win_patch_result
+  when: patch_mode == "custom"
+
+# --- Store results -----------------------------------------------------------
+
+- name: Windows | Store patch results
+  ansible.builtin.set_fact:
+    _patch_win_installed_count: "{{ _win_patch_result.installed_update_count | default(0) }}"
+    _patch_win_failed_count: "{{ _win_patch_result.failed_update_count | default(0) }}"
+    _patch_win_updates: "{{ _win_patch_result.updates | default({}) }}"
+    _patch_reboot_required: >-
+      {{ _win_patch_result.reboot_required | default(false) | bool or patch_force_reboot | bool }}
+
+- name: Windows | Fail if any updates failed
+  ansible.builtin.fail:
+    msg: >
+      {{ _patch_win_failed_count }} Windows update(s) failed on {{ inventory_hostname }}.
+      Check {{ patch_windows_log_path }} for details.
+  when: _patch_win_failed_count | int > 0
+
+# --- Reboot ------------------------------------------------------------------
+
+- name: Windows | Reboot if required
+  ansible.windows.win_reboot:
+    reboot_timeout: "{{ patch_reboot_timeout }}"
+    pre_reboot_delay: "{{ patch_pre_reboot_delay }}"
+    post_reboot_delay: "{{ patch_post_reboot_delay }}"
+    test_command: whoami
+  when:
+    - patch_allow_reboot | bool
+    - _patch_reboot_required | bool
+  register: _win_reboot_result
+
+# --- Collect post-patch data --------------------------------------------------
+
+- name: Windows | Collect post-patch hotfixes
+  ansible.windows.win_shell:
+    _raw_params: Get-HotFix | Select-Object HotFixID, InstalledOn, Description | ConvertTo-Json
+  register: _win_post_hotfixes_raw
+  changed_when: false
+  tags: [report]
+
+- name: Windows | Store post-patch data
+  ansible.builtin.set_fact:
+    _patch_post_packages: "{{ _win_post_hotfixes_raw.stdout | from_json }}"
+    _patch_result: "{{ _win_patch_result | default({}) }}"
+    _patch_rebooted: "{{ _win_reboot_result is defined and _win_reboot_result.rebooted | default(false) }}"
+  tags: [report]
+
+- name: Windows | Get OS version after patching
+  ansible.windows.win_shell:
+    _raw_params: "[System.Environment]::OSVersion.Version.ToString()"
+  register: _win_os_version
+  changed_when: false
+  tags: [report]
+
+- name: Windows | Store OS version info
+  ansible.builtin.set_fact:
+    _patch_kernel_version: "{{ _win_os_version.stdout | trim }}"
+  tags: [report]

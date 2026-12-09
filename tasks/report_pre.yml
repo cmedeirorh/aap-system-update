@@ -1,0 +1,134 @@
+---
+# =============================================================================
+# PRE-PATCH REPORT GENERATION
+# =============================================================================
+
+- name: Report | Ensure report directories exist
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    mode: "0755"
+  loop:
+    - "{{ patch_report_tmp_dir }}"
+  when: ansible_os_family != "Windows"
+
+- name: Report | Ensure report tmp dir exists (Windows)
+  ansible.windows.win_file:
+    path: "{{ patch_report_tmp_dir | regex_replace('/', '\\\\') }}"
+    state: directory
+  when: ansible_os_family == "Windows"
+
+# --- Linux pre-patch data collection ----------------------------------------
+
+- name: Report | Get pre-patch OS info (Linux)
+  ansible.builtin.command:
+    cmd: "{{ item.cmd }}"
+  register: _report_pre_os_info_raw
+  changed_when: false
+  failed_when: false
+  loop:
+    - { name: uptime, cmd: "uptime -p" }
+    - { name: disk, cmd: "df -h /" }
+    - { name: memory, cmd: "free -h" }
+    - { name: kernel, cmd: "uname -r" }
+    - { name: last_reboot, cmd: "last reboot -n 3" }
+  when: ansible_os_family != "Windows"
+  tags: [report]
+
+- name: Report | List installed packages (Linux)
+  ansible.builtin.command:
+    cmd: >
+      {% if ansible_os_family in ['RedHat'] or ansible_distribution == 'Amazon' %}
+      rpm -qa --queryformat '%{NAME} %{VERSION}-%{RELEASE}.%{ARCH}\n'
+      {% elif ansible_os_family == 'Debian' %}
+      dpkg-query -W -f='${Package} ${Version}\n'
+      {% elif ansible_os_family == 'Suse' %}
+      rpm -qa --queryformat '%{NAME} %{VERSION}-%{RELEASE}.%{ARCH}\n'
+      {% endif %}
+  register: _report_pre_pkg_list
+  changed_when: false
+  when:
+    - ansible_os_family != "Windows"
+    - patch_report_include_full_package_list | bool
+  tags: [report]
+
+- name: Report | Get available updates count (RHEL/Amazon)
+  ansible.builtin.command:
+    cmd: dnf check-update --quiet 2>/dev/null | wc -l
+  register: _report_pre_updates_available
+  changed_when: false
+  failed_when: false
+  when: ansible_os_family == "RedHat" or ansible_distribution == "Amazon"
+  tags: [report]
+
+- name: Report | Get available updates count (Debian)
+  ansible.builtin.command:
+    cmd: apt list --upgradable 2>/dev/null | grep -c upgradable || true
+  register: _report_pre_updates_available
+  changed_when: false
+  failed_when: false
+  when: ansible_os_family == "Debian"
+  tags: [report]
+
+- name: Report | Get available updates count (SUSE)
+  ansible.builtin.command:
+    cmd: zypper list-patches 2>/dev/null | grep -c '|' || true
+  register: _report_pre_updates_available
+  changed_when: false
+  failed_when: false
+  when: ansible_os_family == "Suse"
+  tags: [report]
+
+# --- Windows pre-patch data collection ---------------------------------------
+
+- name: Report | Get pre-patch Windows info
+  ansible.windows.win_shell:
+    _raw_params: |
+      $info = @{
+        OS = (Get-WmiObject Win32_OperatingSystem | Select-Object Caption, Version, BuildNumber, LastBootUpTime)
+        Memory = (Get-WmiObject Win32_PhysicalMemory | Measure-Object -Property Capacity -Sum).Sum
+        Disk = Get-WmiObject Win32_LogicalDisk | Where-Object {$_.DriveType -eq 3} | Select-Object DeviceID, FreeSpace, Size
+        HotFixes = (Get-HotFix | Measure-Object).Count
+        PendingUpdates = "queried separately"
+      }
+      $info | ConvertTo-Json -Depth 3
+  register: _report_pre_win_info
+  changed_when: false
+  when: ansible_os_family == "Windows"
+  tags: [report]
+
+# --- Store pre-patch report data ---------------------------------------------
+
+- name: Report | Store pre-patch data bundle
+  ansible.builtin.set_fact:
+    _patch_pre_report:
+      timestamp: "{{ ansible_date_time.iso8601 }}"
+      hostname: "{{ inventory_hostname }}"
+      os_family: "{{ ansible_os_family }}"
+      distribution: "{{ ansible_distribution }}"
+      distribution_version: "{{ ansible_distribution_version }}"
+      architecture: "{{ ansible_architecture }}"
+      kernel: "{{ ansible_kernel }}"
+      patch_mode: "{{ patch_mode }}"
+      cve_ids: "{{ patch_cve_ids }}"
+      uptime: "{{ _report_pre_os_info_raw.results[0].stdout | default('unknown') }}"
+      updates_available: "{{ _report_pre_updates_available.stdout | default('unknown') | trim }}"
+      servicenow_cr: "{{ _sn_cr_number | default('N/A') }}"
+      ansible_user: "{{ lookup('env', 'USER') | default('ansible') }}"
+      ansible_version: "{{ ansible_version.full }}"
+  tags: [report]
+
+- name: Report | Write pre-patch data to temp file (Linux)
+  ansible.builtin.copy:
+    content: "{{ _patch_pre_report | to_nice_json }}"
+    dest: "{{ patch_report_tmp_dir }}/pre_patch_data.json"
+    mode: "0644"
+  when: ansible_os_family != "Windows"
+  tags: [report]
+
+- name: Report | Write pre-patch data to temp file (Windows)
+  ansible.windows.win_copy:
+    content: "{{ _patch_pre_report | to_nice_json }}"
+    dest: "{{ patch_report_tmp_dir | regex_replace('/', '\\\\') }}\\pre_patch_data.json"
+  when: ansible_os_family == "Windows"
+  tags: [report]

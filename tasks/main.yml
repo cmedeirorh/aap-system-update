@@ -1,0 +1,191 @@
+---
+# =============================================================================
+# SYSTEM PATCHING ROLE - MAIN ORCHESTRATOR
+# =============================================================================
+
+- name: Pre-flight assertions
+  ansible.builtin.include_tasks: assert.yml
+  tags: [always]
+
+- name: Collect system facts
+  ansible.builtin.setup:
+    gather_subset:
+      - hardware
+      - virtual
+      - network
+      - distribution
+  tags: [always]
+
+- name: Check maintenance window
+  ansible.builtin.include_tasks: maintenance_window.yml
+  when: patch_enforce_maintenance_window | bool
+  tags: [always, maintenance_window]
+
+# ---------------------------------------------------------------------------
+# SERVICENOW - Open / validate change request
+# ---------------------------------------------------------------------------
+- name: ServiceNow - manage change request
+  ansible.builtin.include_tasks: servicenow.yml
+  when: patch_servicenow_enabled | bool
+  tags: [servicenow]
+
+# ---------------------------------------------------------------------------
+# SNAPSHOT - take pre-patch snapshot
+# ---------------------------------------------------------------------------
+- name: Take pre-patch snapshot
+  ansible.builtin.include_tasks: snapshot.yml
+  when:
+    - patch_snapshot_enabled | bool
+    - patch_snapshot_provider != "none"
+  tags: [snapshot]
+
+# ---------------------------------------------------------------------------
+# PRE-PATCH REPORT
+# ---------------------------------------------------------------------------
+- name: Generate pre-patch report
+  ansible.builtin.include_tasks: report_pre.yml
+  when: patch_generate_report | bool
+  tags: [report, pre_report]
+
+# ---------------------------------------------------------------------------
+# CVE LOOKUP - translate CVE IDs to packages
+# ---------------------------------------------------------------------------
+- name: CVE lookup and package resolution
+  ansible.builtin.include_tasks: cve_lookup.yml
+  when:
+    - patch_mode == "cve"
+    - patch_cve_ids | length > 0
+  tags: [cve]
+
+# ---------------------------------------------------------------------------
+# PRE-PATCH HOOKS
+# ---------------------------------------------------------------------------
+- name: Run pre-patch custom tasks
+  ansible.builtin.include_tasks: "{{ patch_pre_patch_tasks }}"
+  when: patch_pre_patch_tasks | length > 0
+  tags: [hooks, pre_hooks]
+
+- name: Stop services before patching
+  ansible.builtin.service:
+    name: "{{ item }}"
+    state: stopped
+  loop: "{{ patch_stop_services }}"
+  when:
+    - ansible_os_family != "Windows"
+    - patch_stop_services | length > 0
+  tags: [hooks]
+
+- name: Stop services before patching (Windows)
+  ansible.windows.win_service:
+    name: "{{ item }}"
+    state: stopped
+  loop: "{{ patch_stop_services }}"
+  when:
+    - ansible_os_family == "Windows"
+    - patch_stop_services | length > 0
+  tags: [hooks]
+
+# ---------------------------------------------------------------------------
+# ServiceNow - move CR to implement state
+# ---------------------------------------------------------------------------
+- name: ServiceNow - set CR to implement
+  ansible.builtin.include_tasks: servicenow_implement.yml
+  when: patch_servicenow_enabled | bool
+  tags: [servicenow]
+
+# ---------------------------------------------------------------------------
+# APPLY PATCHES - OS-specific
+# ---------------------------------------------------------------------------
+- name: Apply patches
+  block:
+    - name: Patch RHEL/CentOS/Rocky/AlmaLinux/Oracle/Fedora
+      ansible.builtin.include_tasks: patch_rhel.yml
+      when: ansible_os_family == "RedHat" and ansible_distribution != "Amazon"
+      tags: [patch, rhel]
+
+    - name: Patch Amazon Linux
+      ansible.builtin.include_tasks: patch_amazon.yml
+      when: ansible_distribution == "Amazon"
+      tags: [patch, amazon]
+
+    - name: Patch Ubuntu/Debian/Raspberry Pi
+      ansible.builtin.include_tasks: patch_debian.yml
+      when: ansible_os_family == "Debian"
+      tags: [patch, debian, ubuntu]
+
+    - name: Patch SUSE/openSUSE
+      ansible.builtin.include_tasks: patch_suse.yml
+      when: ansible_os_family == "Suse"
+      tags: [patch, suse]
+
+    - name: Patch Windows
+      ansible.builtin.include_tasks: patch_windows.yml
+      when: ansible_os_family == "Windows"
+      tags: [patch, windows]
+
+  rescue:
+    - name: Notify patching failure
+      ansible.builtin.debug:
+        msg: >
+          PATCHING FAILED on {{ inventory_hostname }}.
+          Error: {{ ansible_failed_result | default('unknown') }}
+
+    - name: ServiceNow - update CR with failure
+      ansible.builtin.include_tasks: servicenow_fail.yml
+      when: patch_servicenow_enabled | bool
+
+    - name: Rollback on failure
+      ansible.builtin.include_tasks: rollback.yml
+      when:
+        - patch_rollback_on_failure | bool
+        - patch_snapshot_enabled | bool
+        - patch_snapshot_provider != "none"
+
+    - name: Fail the play after rescue
+      ansible.builtin.fail:
+        msg: "Patching failed on {{ inventory_hostname }}. Rescue tasks completed."
+
+# ---------------------------------------------------------------------------
+# POST-PATCH HOOKS
+# ---------------------------------------------------------------------------
+- name: Run post-patch custom tasks
+  ansible.builtin.include_tasks: "{{ patch_post_patch_tasks }}"
+  when: patch_post_patch_tasks | length > 0
+  tags: [hooks, post_hooks]
+
+# ---------------------------------------------------------------------------
+# POST-PATCH REPORT
+# ---------------------------------------------------------------------------
+- name: Generate post-patch report
+  ansible.builtin.include_tasks: report_post.yml
+  when: patch_generate_report | bool
+  tags: [report, post_report]
+
+# ---------------------------------------------------------------------------
+# ServiceNow - Close change request
+# ---------------------------------------------------------------------------
+- name: ServiceNow - close change request
+  ansible.builtin.include_tasks: servicenow_close.yml
+  when:
+    - patch_servicenow_enabled | bool
+    - patch_servicenow_close_cr | bool
+  tags: [servicenow]
+
+# ---------------------------------------------------------------------------
+# SNAPSHOT CLEANUP
+# ---------------------------------------------------------------------------
+- name: Delete pre-patch snapshot after success
+  ansible.builtin.include_tasks: snapshot_cleanup.yml
+  when:
+    - patch_snapshot_enabled | bool
+    - patch_snapshot_provider != "none"
+    - patch_snapshot_cleanup_on_success | bool
+  tags: [snapshot]
+
+# ---------------------------------------------------------------------------
+# NOTIFICATIONS
+# ---------------------------------------------------------------------------
+- name: Send completion notification
+  ansible.builtin.include_tasks: notify.yml
+  when: patch_notify_enabled | bool
+  tags: [notify]

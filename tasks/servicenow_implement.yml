@@ -1,0 +1,20 @@
+---
+# Move CR to 'implement' state before applying patches
+
+- name: ServiceNow | Transition CR to implement state
+  servicenow.itsm.change_request:
+    instance:
+      host: "{{ patch_servicenow_instance }}"
+      username: "{{ patch_servicenow_username }}"
+      password: "{{ patch_servicenow_password }}"
+    number: "{{ _sn_cr_number }}"
+    state: implement
+    other:
+      work_notes: "Patch automation starting on {{ inventory_hostname }} at {{ ansible_date_time.iso8601 }}"
+  register: _sn_implement_result
+  when:
+    - _sn_cr_number is defined
+    - _sn_cr_number | length > 0
+  retries: 3
+  delay: 10
+  until: _sn_implement_result is not failed

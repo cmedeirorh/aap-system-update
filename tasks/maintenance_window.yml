@@ -1,0 +1,30 @@
+---
+# Check if current time falls within the configured maintenance window
+
+- name: Maintenance Window | Get current day of week (0=Mon, 6=Sun)
+  ansible.builtin.set_fact:
+    _mw_current_day: "{{ ansible_date_time.weekday_number | int }}"
+    _mw_current_time: "{{ ansible_date_time.hour }}:{{ ansible_date_time.minute }}"
+
+- name: Maintenance Window | Validate day of week
+  ansible.builtin.assert:
+    that:
+      - _mw_current_day | int in patch_maintenance_window_days
+    fail_msg: >
+      Current day ({{ ansible_date_time.weekday }}) is not in the allowed maintenance window days.
+      Allowed days (0=Mon, 6=Sun): {{ patch_maintenance_window_days | join(', ') }}.
+      If you need to override this check, set patch_enforce_maintenance_window: false.
+
+- name: Maintenance Window | Validate time range
+  ansible.builtin.assert:
+    that:
+      - _mw_current_time >= patch_maintenance_window_start
+      - _mw_current_time <= patch_maintenance_window_end
+    fail_msg: >
+      Current time {{ _mw_current_time }} is outside the maintenance window
+      {{ patch_maintenance_window_start }} - {{ patch_maintenance_window_end }}.
+      If you need to override this check, set patch_enforce_maintenance_window: false.
+
+- name: Maintenance Window | Confirmed
+  ansible.builtin.debug:
+    msg: "Maintenance window check passed: {{ _mw_current_time }} is within {{ patch_maintenance_window_start }}-{{ patch_maintenance_window_end }}"

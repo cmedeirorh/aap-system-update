@@ -1,0 +1,24 @@
+---
+# Example: Remediate specific CVEs across all platforms
+# Usage: ansible-playbook -i inventory patch_cve.yml \
+#          -e "patch_cve_ids=['CVE-2024-1234','CVE-2024-5678']"
+
+- name: CVE remediation - all platforms
+  hosts: all
+  become: true
+  gather_facts: true
+
+  vars:
+    patch_mode: cve
+    patch_cve_ids:
+      - CVE-2024-1234    # Replace with actual CVE IDs
+      - CVE-2024-5678
+    patch_allow_reboot: true
+    patch_generate_report: true
+    patch_report_formats:
+      - html
+      - txt
+      - json
+
+  roles:
+    - role: system_patching

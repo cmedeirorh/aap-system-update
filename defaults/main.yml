@@ -1,0 +1,272 @@
+---
+# =============================================================================
+# PATCH SCOPE SETTINGS
+# =============================================================================
+
+# Patching mode: all | security | cve | custom
+# - all:      Install all available updates
+# - security: Install security updates only (where supported by OS)
+# - cve:      Install patches for specific CVEs (requires patch_cve_ids list)
+# - custom:   Install specific packages listed in patch_package_list
+patch_mode: security
+
+# List of CVE IDs to remediate (used when patch_mode: cve)
+# Example: ["CVE-2024-1234", "CVE-2024-5678"]
+patch_cve_ids: []
+
+# List of specific packages to install/update (used when patch_mode: custom)
+patch_package_list: []
+
+# Exclude these packages from patching (all patch modes)
+patch_exclude_packages: []
+
+# Apply patches tagged with these categories (Linux only, comma-separated)
+# Common values: security, bugfix, enhancement
+patch_update_categories: "security"
+
+# Minimum severity to patch (security mode): critical | important | moderate | low
+patch_min_severity: "moderate"
+
+# =============================================================================
+# REBOOT SETTINGS
+# =============================================================================
+
+# Allow reboot after patching if required
+patch_allow_reboot: true
+
+# Force reboot even if not required by the system
+patch_force_reboot: false
+
+# Seconds to wait for system to come back after reboot
+patch_reboot_timeout: 600
+
+# Pre-reboot delay in seconds (time for services to drain)
+patch_pre_reboot_delay: 10
+
+# Post-reboot wait before continuing tasks
+patch_post_reboot_delay: 30
+
+# =============================================================================
+# REPORTING SETTINGS
+# =============================================================================
+
+# Generate HTML and text reports
+patch_generate_report: true
+
+# Report formats: html | txt | json (list)
+patch_report_formats:
+  - html
+  - txt
+  - json
+
+# Directory on the managed host to store temporary report data
+patch_report_tmp_dir: /tmp/ansible_patch_reports
+
+# Directory on the Ansible controller where reports are saved
+patch_report_dest_dir: "{{ lookup('env', 'HOME') }}/patch_reports"
+
+# Include kernel update information in report
+patch_report_include_kernel: true
+
+# Include full package list in report (can be large)
+patch_report_include_full_package_list: false
+
+# =============================================================================
+# SERVICENOW SETTINGS
+# =============================================================================
+
+# Enable ServiceNow Change Request integration
+patch_servicenow_enabled: false
+
+# ServiceNow instance settings (use vault for credentials)
+patch_servicenow_instance: ""
+patch_servicenow_username: ""
+patch_servicenow_password: ""
+
+# ServiceNow Change Request state management
+# Create a new CR, or use an existing one
+patch_servicenow_cr_number: ""         # Leave empty to auto-create
+patch_servicenow_cr_create: true       # Create CR if patch_servicenow_cr_number is empty
+
+# Change Request fields for auto-creation
+patch_servicenow_cr_category: "Software"
+patch_servicenow_cr_type: "Standard"
+patch_servicenow_cr_priority: "3"       # 1=Critical, 2=High, 3=Moderate, 4=Low
+patch_servicenow_cr_risk: "low"
+patch_servicenow_cr_impact: "3"
+patch_servicenow_cr_assignment_group: ""
+patch_servicenow_cr_assigned_to: ""
+patch_servicenow_cr_short_description: "Automated System Patching - {{ inventory_hostname }}"
+patch_servicenow_cr_description: >
+  Automated system patching initiated by Ansible for host {{ inventory_hostname }}.
+  Patch mode: {{ patch_mode }}.
+  Initiated: {{ ansible_date_time.iso8601 }}.
+
+# Close CR as successful after patching
+patch_servicenow_close_cr: true
+patch_servicenow_close_code: "successful"
+patch_servicenow_close_notes: "Patching completed successfully by Ansible automation."
+
+# Update work notes during the patching process
+patch_servicenow_update_work_notes: true
+
+# Fail the play if ServiceNow CR is not in Scheduled/Approved state
+patch_servicenow_enforce_cr_state: false
+patch_servicenow_cr_approved_states:
+  - scheduled
+  - implement
+
+# =============================================================================
+# SNAPSHOT / ROLLBACK SETTINGS
+# =============================================================================
+
+# Take a snapshot before patching for rollback capability
+patch_snapshot_enabled: false
+
+# Snapshot provider: vmware | aws | azure | gcp | none
+patch_snapshot_provider: none
+
+# VMware-specific snapshot settings
+patch_vmware_hostname: ""
+patch_vmware_username: ""
+patch_vmware_password: ""
+patch_vmware_datacenter: ""
+patch_vmware_snapshot_name: "pre_patch_{{ ansible_date_time.date }}"
+patch_vmware_snapshot_description: "Pre-patch snapshot created by Ansible"
+patch_vmware_validate_certs: true
+
+# AWS-specific snapshot settings
+patch_aws_region: ""
+patch_aws_instance_id: "{{ ansible_ec2_instance_id | default('') }}"
+patch_aws_snapshot_description: "Pre-patch snapshot {{ inventory_hostname }} {{ ansible_date_time.date }}"
+
+# Azure-specific settings
+patch_azure_resource_group: ""
+patch_azure_vm_name: "{{ inventory_hostname }}"
+patch_azure_snapshot_name: "pre-patch-{{ inventory_hostname | replace('.', '-') }}-{{ ansible_date_time.date }}"
+
+# Delete snapshot after successful patching
+patch_snapshot_cleanup_on_success: false
+
+# Automatically rollback on failure
+patch_rollback_on_failure: false
+
+# =============================================================================
+# CVE LOOKUP SETTINGS
+# =============================================================================
+
+# APIs to use for CVE lookup (priority order)
+patch_cve_apis:
+  - rhel      # Red Hat Security Data API (for RHEL-based)
+  - ubuntu    # Ubuntu Security Notices
+  - suse_oval # SUSE OVAL data
+  - nvd       # NIST NVD (fallback)
+
+# NIST NVD API key (optional, increases rate limits)
+patch_nvd_api_key: ""
+
+# Cache CVE data locally to avoid repeated API calls
+patch_cve_cache: true
+patch_cve_cache_dir: /tmp/ansible_cve_cache
+patch_cve_cache_ttl: 3600  # seconds
+
+# =============================================================================
+# LINUX-SPECIFIC SETTINGS
+# =============================================================================
+
+# DNF/YUM settings (RHEL, CentOS, Rocky, Alma, Amazon)
+patch_dnf_security_only: true
+patch_dnf_bugfix: false
+patch_dnf_enhancement: false
+patch_dnf_download_only: false
+patch_dnf_validate_certs: true
+patch_dnf_disable_gpg_check: false
+
+# APT settings (Ubuntu, Debian, Raspberry Pi)
+patch_apt_upgrade_type: dist  # dist | full | safe | yes
+patch_apt_autoremove: true
+patch_apt_autoclean: true
+patch_apt_cache_valid_time: 3600  # seconds
+patch_apt_update_cache: true
+patch_apt_dpkg_options: "force-confdef,force-confold"
+
+# Zypper settings (SUSE/openSUSE)
+patch_zypper_type: patch       # patch | package | pattern | product
+patch_zypper_category: security
+patch_zypper_disable_gpg_check: false
+patch_zypper_validate_certs: true
+
+# =============================================================================
+# WINDOWS-SPECIFIC SETTINGS
+# =============================================================================
+
+# Windows Update categories to install
+# Options: Application, Connectors, CriticalUpdates, DefinitionUpdates,
+#          DeveloperKits, FeaturePacks, Guidance, SecurityUpdates,
+#          ServicePacks, Tools, UpdateRollups, Updates
+patch_windows_categories:
+  - SecurityUpdates
+  - CriticalUpdates
+
+# Reject specific Windows updates by KB number
+patch_windows_reject_kbs: []
+
+# Accept specific Windows updates by KB number (empty = accept all in categories)
+patch_windows_accept_kbs: []
+
+# Windows Update log path on managed host
+patch_windows_log_path: C:\Windows\Temp\ansible_patch.log
+
+# =============================================================================
+# MAINTENANCE WINDOW SETTINGS
+# =============================================================================
+
+# Enforce a maintenance window (fail if outside window)
+patch_enforce_maintenance_window: false
+patch_maintenance_window_start: "02:00"   # HH:MM 24h format (target host local time)
+patch_maintenance_window_end: "06:00"
+patch_maintenance_window_days:            # 0=Monday, 6=Sunday
+  - 5  # Saturday
+  - 6  # Sunday
+
+# =============================================================================
+# PRE/POST PATCH HOOKS
+# =============================================================================
+
+# Run custom tasks file before patching starts
+patch_pre_patch_tasks: ""   # Path to tasks file, or empty to skip
+
+# Run custom tasks file after patching completes
+patch_post_patch_tasks: ""  # Path to tasks file, or empty to skip
+
+# Stop/start services before/after patching
+patch_stop_services: []
+patch_start_services_after_patch: []
+
+# =============================================================================
+# NOTIFICATION SETTINGS
+# =============================================================================
+
+# Send notifications (requires extra vars or vault)
+patch_notify_enabled: false
+patch_notify_method: slack  # slack | email | webhook
+
+patch_slack_webhook_url: ""
+patch_slack_channel: "#patching-notifications"
+patch_slack_username: "Ansible Patching Bot"
+
+patch_email_to: ""
+patch_email_from: "ansible@localhost"
+patch_email_smtp_host: "localhost"
+patch_email_smtp_port: 25
+
+patch_webhook_url: ""
+
+# =============================================================================
+# TAGGING / LABELS
+# =============================================================================
+
+# Custom tags to include in reports and ServiceNow notes
+patch_tags:
+  environment: "{{ group_names | first | default('unknown') }}"
+  initiated_by: "{{ lookup('env', 'USER') | default('ansible') }}"

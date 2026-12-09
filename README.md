@@ -1,1 +1,745 @@
 # System Updates Automation with Ansible
+
+An Ansible role for automated, cross-platform system patching. Supports every major Linux distribution and Windows, with optional CVE-based patching, before/after HTML/JSON reports, ServiceNow Change Request lifecycle management, and automatic rollback using VM snapshots.
+
+---
+
+## Supported Platforms
+
+| OS Family | Distributions | Package Manager |
+|-----------|--------------|-----------------|
+| Red Hat   | RHEL 8/9/10, CentOS, Rocky Linux, AlmaLinux, Oracle Linux, Fedora | `dnf` |
+| Debian    | Ubuntu 20.04/22.04/24.04, Debian 11/12 | `apt` |
+| Raspberry Pi | Raspberry Pi OS (Bullseye / Bookworm) | `apt` |
+| SUSE      | SLES 15.x, openSUSE Leap 15.x, openSUSE Tumbleweed | `zypper` |
+| Amazon    | Amazon Linux 2 (`yum`), Amazon Linux 2023 (`dnf`) | `yum` / `dnf` |
+| Windows   | Windows Server 2016 / 2019 / 2022 / 2025 | `win_updates` |
+
+---
+
+## Features
+
+- **Universal OS detection** — the role auto-detects the OS family and delegates to the correct patching tasks; no per-host configuration needed.
+- **Patch modes**: `all`, `security`, `cve`, `custom` — apply everything, security-only, specific CVEs, or a hand-picked package list.
+- **CVE-based patching** — provide one or more CVE IDs; the role queries vendor APIs (Red Hat Security Data API, Ubuntu CVE Tracker, SUSE zypper, MSRC for Windows) to resolve the required packages and applies them.
+- **Before/after reports** — generates HTML, plain text, and JSON reports capturing the system state before and after patching, including kernel version, packages changed, and reboot status.
+- **ServiceNow Change Request integration** — creates, advances through states, and closes a Change Request automatically using the `servicenow.itsm` collection. Optionally enforces that a CR must be in an approved state before patching begins.
+- **Snapshot + rollback** — takes a pre-patch snapshot (VMware, AWS AMI, Azure disk) and optionally rolls back automatically if patching fails.
+- **Maintenance window enforcement** — fails the play if the current time is outside your defined window.
+- **Notifications** — Slack, email, or generic webhook on completion.
+- **Pre/post hooks** — include your own task files before or after patching.
+- **Service management** — stop services before patching, restart them after.
+
+---
+
+## Requirements
+
+### Ansible controller
+
+- Ansible >= 2.15
+- Python >= 3.9
+
+### Managed nodes
+
+| Platform | Requirements |
+|----------|-------------|
+| Linux    | SSH access, `sudo`/`become`, Python 3 |
+| Windows  | WinRM configured (HTTP port 5985 or HTTPS 5986), PowerShell 5.1+ |
+| Raspberry Pi | Same as Linux — SSH + Python 3 |
+
+### Collections
+
+Install all required collections:
+
+```bash
+ansible-galaxy collection install -r requirements.yml
+```
+
+The `requirements.yml` in this repository installs:
+
+| Collection | Purpose |
+|------------|---------|
+| `ansible.posix` | POSIX utilities |
+| `ansible.windows` | Windows modules (`win_updates`, `win_reboot`, etc.) |
+| `community.general` | `zypper`, `slack`, `mail`, and others |
+| `community.windows` | Additional Windows modules |
+| `servicenow.itsm` | ServiceNow ITSM Change Request management |
+
+Optional (uncomment in `requirements.yml`):
+
+| Collection | When needed |
+|------------|------------|
+| `community.vmware` | VMware snapshot support |
+| `amazon.aws` | AWS AMI snapshot support |
+| `azure.azcollection` | Azure disk snapshot support |
+
+> **Red Hat Automation Hub note:** `servicenow.itsm` is available on both Ansible Galaxy (`galaxy.ansible.com`) and Red Hat Automation Hub. For AAP/Hub installs, the source is pre-configured in `requirements.yml`.
+
+---
+
+## Role Variables
+
+All variables have defaults in `defaults/main.yml`. Override any of them in your playbook `vars:` block, inventory group/host vars, or as extra vars (`-e`).
+
+### Patch Scope
+
+| Variable | Default | Description |
+|----------|---------|-------------|
+| `patch_mode` | `security` | `all` \| `security` \| `cve` \| `custom` |
+| `patch_cve_ids` | `[]` | List of CVE IDs — required when `patch_mode: cve` |
+| `patch_package_list` | `[]` | Specific packages/KBs — required when `patch_mode: custom` |
+| `patch_exclude_packages` | `[]` | Packages to exclude from all patching |
+| `patch_min_severity` | `moderate` | Minimum severity: `critical` \| `important` \| `moderate` \| `low` |
+
+### Reboot
+
+| Variable | Default | Description |
+|----------|---------|-------------|
+| `patch_allow_reboot` | `true` | Allow reboot when OS signals it is required |
+| `patch_force_reboot` | `false` | Reboot unconditionally after patching |
+| `patch_reboot_timeout` | `600` | Seconds to wait for host to come back |
+| `patch_pre_reboot_delay` | `10` | Seconds to wait before initiating reboot |
+| `patch_post_reboot_delay` | `30` | Seconds to wait after reboot before continuing |
+
+### Reporting
+
+| Variable | Default | Description |
+|----------|---------|-------------|
+| `patch_generate_report` | `true` | Enable report generation |
+| `patch_report_formats` | `[html, txt, json]` | Formats to generate |
+| `patch_report_tmp_dir` | `/tmp/ansible_patch_reports` | Temp dir on managed host |
+| `patch_report_dest_dir` | `~/patch_reports` | Output dir on Ansible controller |
+| `patch_report_include_full_package_list` | `false` | Include all installed packages (large) |
+
+### ServiceNow
+
+| Variable | Default | Description |
+|----------|---------|-------------|
+| `patch_servicenow_enabled` | `false` | Enable ServiceNow integration |
+| `patch_servicenow_instance` | `""` | ServiceNow instance URL (e.g. `https://myco.service-now.com`) |
+| `patch_servicenow_username` | `""` | ServiceNow username (use Ansible Vault) |
+| `patch_servicenow_password` | `""` | ServiceNow password (use Ansible Vault) |
+| `patch_servicenow_cr_number` | `""` | Existing CR number to use (leave empty to auto-create) |
+| `patch_servicenow_cr_create` | `true` | Auto-create CR if none exists |
+| `patch_servicenow_cr_type` | `Standard` | CR type |
+| `patch_servicenow_cr_priority` | `3` | CR priority (1=Critical … 4=Low) |
+| `patch_servicenow_cr_risk` | `low` | CR risk |
+| `patch_servicenow_cr_assignment_group` | `""` | Assignment group |
+| `patch_servicenow_enforce_cr_state` | `false` | Fail if CR is not in approved state |
+| `patch_servicenow_cr_approved_states` | `[scheduled, implement]` | States considered approved |
+| `patch_servicenow_close_cr` | `true` | Close CR after successful patching |
+| `patch_servicenow_close_code` | `successful` | Close code |
+
+### Snapshot / Rollback
+
+| Variable | Default | Description |
+|----------|---------|-------------|
+| `patch_snapshot_enabled` | `false` | Take a pre-patch snapshot |
+| `patch_snapshot_provider` | `none` | `vmware` \| `aws` \| `azure` \| `none` |
+| `patch_rollback_on_failure` | `false` | Trigger rollback automatically on failure |
+| `patch_snapshot_cleanup_on_success` | `false` | Delete snapshot after successful patch |
+| `patch_vmware_hostname` | `""` | vCenter hostname |
+| `patch_vmware_username` | `""` | vCenter username |
+| `patch_vmware_password` | `""` | vCenter password |
+| `patch_vmware_datacenter` | `""` | Datacenter name |
+| `patch_aws_region` | `""` | AWS region |
+| `patch_aws_instance_id` | auto | EC2 instance ID (auto-detected via facts) |
+| `patch_azure_resource_group` | `""` | Azure resource group |
+
+### Maintenance Window
+
+| Variable | Default | Description |
+|----------|---------|-------------|
+| `patch_enforce_maintenance_window` | `false` | Fail outside the window |
+| `patch_maintenance_window_start` | `02:00` | Window start (HH:MM, host local time) |
+| `patch_maintenance_window_end` | `06:00` | Window end |
+| `patch_maintenance_window_days` | `[5, 6]` | Days allowed (0=Mon … 6=Sun) |
+
+### Notifications
+
+| Variable | Default | Description |
+|----------|---------|-------------|
+| `patch_notify_enabled` | `false` | Send notification on completion |
+| `patch_notify_method` | `slack` | `slack` \| `email` \| `webhook` |
+| `patch_slack_webhook_url` | `""` | Full Slack webhook URL |
+| `patch_slack_channel` | `#patching-notifications` | Slack channel |
+| `patch_email_to` | `""` | Recipient email |
+| `patch_webhook_url` | `""` | Generic webhook URL |
+
+---
+
+## Quick Start
+
+### 1. Install the role and collections
+
+```bash
+# From Ansible Galaxy (once published)
+ansible-galaxy role install cmedeiro.system_patching
+
+# Or clone this repo and install manually
+git clone https://github.com/cmedeirorh/ansible-role-system-patching.git
+ansible-galaxy collection install -r requirements.yml
+```
+
+### 2. Create a minimal playbook
+
+```yaml
+# patch.yml
+- name: Apply security patches
+  hosts: all
+  become: true
+  gather_facts: true
+  vars:
+    patch_mode: security
+    patch_allow_reboot: true
+  roles:
+    - role: system_patching
+```
+
+### 3. Run it
+
+```bash
+ansible-playbook -i inventory/hosts.yml patch.yml
+```
+
+---
+
+## Patch Modes in Depth
+
+### `security` — Security updates only
+
+The default mode. Applies patches flagged as security-related:
+
+- **RHEL/Rocky/Alma**: `dnf --security` — uses RHSA metadata built into repo
+- **Ubuntu**: Restricts to the `-security` pocket (`jammy-security`, etc.)
+- **Debian**: `apt upgrade safe` — conservative upgrade of security packages
+- **SUSE**: `zypper patch --category security`
+- **Amazon Linux**: `dnf/yum --security`
+- **Windows**: `win_updates` with `SecurityUpdates` and `CriticalUpdates` categories
+
+```yaml
+vars:
+  patch_mode: security
+  patch_min_severity: important   # only critical + important
+```
+
+### `all` — All available updates
+
+Applies every available update regardless of type. Use with caution in production.
+
+```yaml
+vars:
+  patch_mode: all
+```
+
+### `cve` — CVE-driven patching
+
+You provide CVE IDs; the role queries vendor APIs to find required packages and installs them.
+
+```yaml
+vars:
+  patch_mode: cve
+  patch_cve_ids:
+    - CVE-2024-1234
+    - CVE-2024-5678
+    - CVE-2024-9101
+```
+
+**How CVE resolution works per platform:**
+
+| Platform | API / Method |
+|----------|-------------|
+| RHEL / Amazon | [Red Hat Security Data API](https://access.redhat.com/labs/securitydataapi) → maps CVE → RHSA advisory → package NVR |
+| Ubuntu / Debian | [Ubuntu CVE Tracker API](https://ubuntu.com/security/cves) → packages per release codename |
+| SUSE | Native `zypper patch --cve=CVE-YYYY-NNNN` command |
+| Windows | [MSRC API](https://api.msrc.microsoft.com/cvrf/v2.0/) → CVE → KB article numbers |
+| Fallback | [NIST NVD API](https://nvd.nist.gov/developers/vulnerabilities) — descriptive only, used when vendor APIs don't apply |
+
+> **Tip:** Provide an NIST NVD API key via `patch_nvd_api_key` to avoid rate-limiting. Keys are free at [https://nvd.nist.gov/developers/request-an-api-key](https://nvd.nist.gov/developers/request-an-api-key).
+
+### `custom` — Specific package list
+
+Install or update a hand-picked list of packages/KBs:
+
+```yaml
+vars:
+  patch_mode: custom
+  patch_package_list:
+    - openssl
+    - kernel
+    - glibc
+    # Windows: use KB numbers
+    # - KB5034765
+```
+
+---
+
+## ServiceNow Integration
+
+The role uses the [`servicenow.itsm`](https://github.com/ansible-collections/servicenow.itsm) collection.
+
+### Change Request lifecycle
+
+```
+new  →  (manual approval)  →  scheduled  →  implement  →  review  →  closed
+ ↑                                             ↑                        ↑
+auto-created                            role sets this               role closes
+by role                                  before patching            after success
+```
+
+### Credential setup
+
+Store credentials in Ansible Vault:
+
+```bash
+# Create vault file
+ansible-vault create servicenow_creds.yml
+```
+
+```yaml
+# servicenow_creds.yml content
+patch_servicenow_instance: "https://mycompany.service-now.com"
+patch_servicenow_username: "ansible-integration"
+patch_servicenow_password: "supersecret"
+```
+
+```bash
+# Run with vault
+ansible-playbook patch.yml -e @servicenow_creds.yml --ask-vault-pass
+```
+
+### Using an existing Change Request
+
+If you already have an approved CR:
+
+```bash
+ansible-playbook patch.yml -e "patch_servicenow_cr_number=CHG0012345"
+```
+
+The role will use that CR number for state transitions instead of creating a new one.
+
+### Enforcing CR approval before patching
+
+```yaml
+vars:
+  patch_servicenow_enforce_cr_state: true
+  patch_servicenow_cr_approved_states:
+    - scheduled
+    - implement
+```
+
+With this set, the role queries the CR state and fails if it is not in an approved state, preventing unauthorized patching.
+
+### AAP Credential Type (recommended)
+
+In Ansible Automation Platform, create a custom credential type for ServiceNow:
+
+**Input configuration (YAML):**
+```yaml
+fields:
+  - id: instance
+    type: string
+    label: ServiceNow Instance URL
+  - id: username
+    type: string
+    label: Username
+  - id: password
+    type: string
+    label: Password
+    secret: true
+required:
+  - instance
+  - username
+  - password
+```
+
+**Injector configuration (YAML):**
+```yaml
+extra_vars:
+  patch_servicenow_instance: "{{ instance }}"
+  patch_servicenow_username: "{{ username }}"
+  patch_servicenow_password: "{{ password }}"
+```
+
+---
+
+## Snapshot and Rollback
+
+### VMware
+
+```yaml
+vars:
+  patch_snapshot_enabled: true
+  patch_snapshot_provider: vmware
+  patch_rollback_on_failure: true
+  patch_snapshot_cleanup_on_success: false  # keep snapshot 24h post-patch
+
+  patch_vmware_hostname: vcenter.example.com
+  patch_vmware_username: "ansible-svc@vsphere.local"
+  patch_vmware_password: "{{ vault_vmware_password }}"
+  patch_vmware_datacenter: "DC-Primary"
+```
+
+Requires the `community.vmware` collection (see `requirements.yml`).
+
+### AWS
+
+```yaml
+vars:
+  patch_snapshot_enabled: true
+  patch_snapshot_provider: aws
+  patch_rollback_on_failure: false  # AWS AMI restore requires manual steps
+
+  patch_aws_region: us-east-1
+  # patch_aws_instance_id is auto-detected from EC2 facts
+```
+
+Requires the `amazon.aws` collection. Note: AWS AMI-based rollback creates instructions for manual restore rather than a fully automated swap.
+
+### Azure
+
+```yaml
+vars:
+  patch_snapshot_enabled: true
+  patch_snapshot_provider: azure
+
+  patch_azure_resource_group: rg-production
+  patch_azure_vm_name: "{{ inventory_hostname }}"
+```
+
+Requires the `azure.azcollection` collection.
+
+### SUSE Btrfs (native)
+
+On SUSE systems with a Btrfs root filesystem, the role uses `snapper` to create pre-patch snapshots automatically — no additional cloud provider needed. Rollback uses `snapper rollback`.
+
+### Package manager rollback (Linux fallback)
+
+When `patch_snapshot_provider: none` and rollback is triggered:
+
+- **RHEL/Amazon**: `dnf history undo last` reverts the last DNF transaction
+- **SUSE**: `snapper rollback` (Btrfs)
+- **Debian/Ubuntu**: No native rollback; logs a warning and recommends snapshot-based approach
+
+---
+
+## Reports
+
+Reports are saved on the Ansible controller at `patch_report_dest_dir` (default: `~/patch_reports`), organized by hostname:
+
+```
+~/patch_reports/
+└── rhel9-web01.example.com/
+    └── tmp/
+        └── ansible_patch_reports/
+            ├── patch_report_rhel9-web01.example.com_20241201T020015Z.html
+            ├── patch_report_rhel9-web01.example.com_20241201T020015Z.txt
+            └── patch_report_rhel9-web01.example.com_20241201T020015Z.json
+```
+
+### HTML report includes
+
+- Color-coded status header with summary stats
+- System info (OS, architecture, IP, virtualization)
+- Kernel version before/after (highlighted when changed)
+- Patch details (mode, severity, duration, initiated by)
+- CVE remediation table (when `patch_mode: cve`)
+- Updated packages list
+- ServiceNow CR summary
+
+### JSON report structure
+
+```json
+{
+  "pre": {
+    "timestamp": "2024-12-01T02:00:15Z",
+    "hostname": "rhel9-web01.example.com",
+    "os_family": "RedHat",
+    "distribution": "RedHat",
+    "kernel": "5.14.0-427.13.1.el9_4.x86_64",
+    "patch_mode": "security",
+    "updates_available": "42",
+    "servicenow_cr": "CHG0012345"
+  },
+  "post": {
+    "timestamp": "2024-12-01T02:18:33Z",
+    "kernel_before": "5.14.0-427.13.1.el9_4.x86_64",
+    "kernel_after":  "5.14.0-503.14.1.el9_5.x86_64",
+    "rebooted": true,
+    "packages_updated_count": 38,
+    "packages_updated": ["kernel", "openssl", "glibc", "..."],
+    "status": "success"
+  }
+}
+```
+
+---
+
+## Maintenance Windows
+
+```yaml
+vars:
+  patch_enforce_maintenance_window: true
+  patch_maintenance_window_start: "02:00"
+  patch_maintenance_window_end: "06:00"
+  patch_maintenance_window_days:
+    - 5   # Saturday
+    - 6   # Sunday
+```
+
+If the play runs outside the window, it fails with a clear message rather than applying patches. Time is compared against the managed host's local time (from `ansible_date_time`).
+
+---
+
+## Tags
+
+You can selectively run parts of the role using Ansible tags:
+
+```bash
+# Generate reports only (no patching)
+ansible-playbook patch.yml --tags report
+
+# CVE lookup only (dry-run resolution)
+ansible-playbook patch.yml --tags cve
+
+# Skip ServiceNow integration
+ansible-playbook patch.yml --skip-tags servicenow
+
+# Skip snapshot operations
+ansible-playbook patch.yml --skip-tags snapshot
+
+# Skip notifications
+ansible-playbook patch.yml --skip-tags notify
+```
+
+| Tag | Description |
+|-----|-------------|
+| `always` | Pre-flight checks and fact gathering (always runs) |
+| `report` | Report generation tasks |
+| `pre_report` | Pre-patch report only |
+| `post_report` | Post-patch report only |
+| `cve` | CVE lookup tasks |
+| `patch` | All patching tasks |
+| `rhel` | RHEL-specific patching |
+| `debian` | Debian/Ubuntu patching |
+| `ubuntu` | Ubuntu patching |
+| `suse` | SUSE patching |
+| `amazon` | Amazon Linux patching |
+| `windows` | Windows patching |
+| `servicenow` | All ServiceNow tasks |
+| `snapshot` | Snapshot create/cleanup |
+| `hooks` | Pre/post patch hook tasks |
+| `notify` | Notification tasks |
+| `maintenance_window` | Window check only |
+
+---
+
+## Example: Full enterprise workflow
+
+```yaml
+- name: Enterprise patching with full integration
+  hosts: production_servers
+  become: true
+  gather_facts: true
+
+  vars:
+    # Patch
+    patch_mode: security
+    patch_min_severity: important
+    patch_allow_reboot: true
+    patch_generate_report: true
+    patch_report_formats: [html, json]
+
+    # ServiceNow
+    patch_servicenow_enabled: true
+    patch_servicenow_cr_create: true
+    patch_servicenow_cr_assignment_group: "Server Operations"
+    patch_servicenow_enforce_cr_state: true
+    patch_servicenow_close_cr: true
+
+    # VMware Snapshot + auto-rollback
+    patch_snapshot_enabled: true
+    patch_snapshot_provider: vmware
+    patch_rollback_on_failure: true
+    patch_snapshot_cleanup_on_success: false
+
+    # Maintenance window (Saturday/Sunday 2-6AM)
+    patch_enforce_maintenance_window: true
+    patch_maintenance_window_start: "02:00"
+    patch_maintenance_window_end: "06:00"
+    patch_maintenance_window_days: [5, 6]
+
+    # Stop app server before patching
+    patch_stop_services:
+      - httpd
+      - tomcat
+    patch_start_services_after_patch:
+      - httpd
+      - tomcat
+
+    # Notify
+    patch_notify_enabled: true
+    patch_notify_method: slack
+    patch_slack_channel: "#ops-patching"
+
+  roles:
+    - role: system_patching
+```
+
+---
+
+## Ansible Automation Platform (AAP) Integration
+
+### Job Template setup
+
+1. **Project**: Point to this repository
+2. **Playbook**: Select one from `examples/playbooks/`
+3. **Credential types needed**:
+   - Machine credential (SSH for Linux, WinRM for Windows)
+   - Vault credential (for ServiceNow/VMware passwords)
+   - Custom ServiceNow credential type (see [ServiceNow section](#servicenow-integration))
+4. **Survey variables** (recommended):
+   - `patch_mode` — dropdown: `security | all | cve | custom`
+   - `patch_cve_ids` — text field (comma-separated CVE IDs)
+   - `patch_allow_reboot` — checkbox
+   - `patch_servicenow_enabled` — checkbox
+
+### Workflow template example
+
+A recommended AAP Workflow Template:
+
+```
+[Inventory Sync] → [Pre-patch Report Only] → [Manual Approval Gate] → [Apply Patches] → [Post-patch Validation]
+```
+
+Configure the Manual Approval Gate node between the report and the actual patching so an operator reviews the pending package list before applying.
+
+---
+
+## Windows WinRM Setup
+
+Before running Windows patching, configure WinRM on target hosts:
+
+```powershell
+# Run on each Windows host (as Administrator)
+winrm quickconfig
+winrm set winrm/config/service/auth '@{Basic="true"}'
+winrm set winrm/config/service '@{AllowUnencrypted="true"}'
+```
+
+For production, use Kerberos or certificate-based WinRM instead of Basic/unencrypted. See the [Ansible Windows connection guide](https://docs.ansible.com/ansible/latest/os_guide/windows_winrm.html).
+
+---
+
+## Raspberry Pi Notes
+
+Raspberry Pi OS is Debian-based. The role detects it via:
+- `ansible_board_name` containing "Raspberry Pi"
+- `ansible_architecture` being `aarch64` or `armv7l`
+
+No special configuration is required — it uses the same APT tasks as Debian. Ensure:
+- Python 3 is installed: `sudo apt install python3`
+- SSH is enabled: `sudo systemctl enable --now ssh`
+
+---
+
+## Troubleshooting
+
+### "Unsupported OS family" error
+
+The role only supports `RedHat`, `Debian`, `Suse`, `Windows`, and `Amazon`. Check `ansible_os_family` on the host:
+
+```bash
+ansible myhost -m setup -a "filter=ansible_os_family"
+```
+
+### CVE returns no packages
+
+This can happen if:
+1. The CVE does not affect the specific OS version
+2. The fix has not been released yet
+3. The package is already patched
+
+The role logs a warning and continues. Use `--tags cve` to test CVE resolution without patching.
+
+### ServiceNow CR not advancing state
+
+Check that:
+1. The CR is not in a terminal state (`closed`, `canceled`)
+2. The user has permission to advance CRs in ServiceNow
+3. The state transition is allowed by the ServiceNow workflow
+
+Enable ServiceNow debug by setting `ANSIBLE_VERBOSITY=4`.
+
+### WinRM connection refused
+
+```bash
+# Test WinRM connectivity
+ansible windows_host -m ansible.windows.win_ping
+```
+
+Common issues: firewall blocking 5985/5986, WinRM service not started, incorrect auth type.
+
+---
+
+## Role Structure
+
+```
+ansible-role-system-patching/
+├── defaults/main.yml              # All configurable defaults
+├── vars/main.yml                  # Internal constants
+├── handlers/main.yml              # Reboot handlers
+├── meta/main.yml                  # Galaxy metadata + collection deps
+├── requirements.yml               # Collection install list
+├── tasks/
+│   ├── main.yml                   # Orchestrator — calls all sub-tasks
+│   ├── assert.yml                 # Pre-flight validation
+│   ├── maintenance_window.yml     # Time window enforcement
+│   ├── servicenow.yml             # Open / validate CR
+│   ├── servicenow_implement.yml   # Transition to implement
+│   ├── servicenow_close.yml       # Close CR on success
+│   ├── servicenow_fail.yml        # Update CR on failure
+│   ├── snapshot.yml               # Pre-patch snapshot
+│   ├── snapshot_cleanup.yml       # Delete snapshot after success
+│   ├── report_pre.yml             # Collect pre-patch data
+│   ├── report_post.yml            # Generate reports
+│   ├── cve_lookup.yml             # CVE → package resolution
+│   ├── patch_rhel.yml             # RHEL / Rocky / Alma / Oracle / Fedora
+│   ├── patch_debian.yml           # Ubuntu / Debian / Raspberry Pi
+│   ├── patch_suse.yml             # SUSE / openSUSE
+│   ├── patch_amazon.yml           # Amazon Linux 2 and 2023
+│   ├── patch_windows.yml          # Windows Server
+│   ├── rollback.yml               # Rollback procedures
+│   └── notify.yml                 # Slack / email / webhook
+├── templates/
+│   ├── patch_report.html.j2       # HTML report template
+│   └── patch_report.txt.j2        # Plain text report template
+└── examples/
+    ├── playbooks/
+    │   ├── patch_all_security.yml
+    │   ├── patch_cve.yml
+    │   ├── patch_with_servicenow.yml
+    │   ├── patch_with_snapshot_rollback.yml
+    │   └── patch_windows_only.yml
+    └── inventories/
+        └── hosts.yml
+```
+
+---
+
+## Contributing
+
+1. Fork the repository
+2. Create a feature branch: `git checkout -b feature/my-feature`
+3. Test with `molecule test` (requires Molecule and Docker)
+4. Submit a pull request
+
+---
+
+## License
+
+Apache 2.0
+
+## Author
+
+Maintained by [cmedeiro](https://github.com/cmedeirorh).

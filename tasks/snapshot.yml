@@ -1,0 +1,122 @@
+---
+# =============================================================================
+# PRE-PATCH SNAPSHOT / BACKUP
+# Supports: VMware, AWS AMI, Azure disk snapshot
+# =============================================================================
+
+- name: Snapshot | Display snapshot start
+  ansible.builtin.debug:
+    msg: "Taking pre-patch snapshot on {{ inventory_hostname }} using provider: {{ patch_snapshot_provider }}"
+
+# =============================================================================
+# VMWARE SNAPSHOT
+# =============================================================================
+
+- name: Snapshot | VMware - Create VM snapshot
+  community.vmware.vmware_guest_snapshot:
+    hostname: "{{ patch_vmware_hostname }}"
+    username: "{{ patch_vmware_username }}"
+    password: "{{ patch_vmware_password }}"
+    datacenter: "{{ patch_vmware_datacenter }}"
+    name: "{{ inventory_hostname }}"
+    snapshot_name: "{{ patch_vmware_snapshot_name }}"
+    description: "{{ patch_vmware_snapshot_description }}"
+    state: present
+    quiesce: false
+    memory_dump: false
+    validate_certs: "{{ patch_vmware_validate_certs }}"
+  register: _vmware_snapshot_result
+  delegate_to: localhost
+  when: patch_snapshot_provider == "vmware"
+
+- name: Snapshot | VMware - Store snapshot info
+  ansible.builtin.set_fact:
+    _patch_snapshot_id: "{{ _vmware_snapshot_result.snapshot_results.snapshots | default([]) | last | attr('id') | default('') }}"
+    _patch_vmware_snapshot_name: "{{ patch_vmware_snapshot_name }}"
+  when: patch_snapshot_provider == "vmware"
+
+# =============================================================================
+# AWS AMI SNAPSHOT
+# =============================================================================
+
+- name: Snapshot | AWS - Create AMI from instance
+  amazon.aws.ec2_ami:
+    instance_id: "{{ patch_aws_instance_id }}"
+    name: "pre-patch-{{ inventory_hostname }}-{{ ansible_date_time.date }}"
+    description: "{{ patch_aws_snapshot_description }}"
+    region: "{{ patch_aws_region }}"
+    no_reboot: true
+    wait: true
+    tags:
+      Name: "pre-patch-{{ inventory_hostname }}"
+      CreatedBy: "ansible-patching"
+      PatchDate: "{{ ansible_date_time.date }}"
+      Hostname: "{{ inventory_hostname }}"
+  register: _aws_ami_result
+  delegate_to: localhost
+  when:
+    - patch_snapshot_provider == "aws"
+    - patch_aws_instance_id | length > 0
+
+- name: Snapshot | AWS - Store AMI ID
+  ansible.builtin.set_fact:
+    _patch_snapshot_id: "{{ _aws_ami_result.image_id | default('') }}"
+    _patch_aws_ami_id: "{{ _aws_ami_result.image_id | default('') }}"
+  when: patch_snapshot_provider == "aws"
+
+- name: Snapshot | AWS - Display AMI ID
+  ansible.builtin.debug:
+    msg: "Pre-patch AMI created: {{ _patch_aws_ami_id }}"
+  when:
+    - patch_snapshot_provider == "aws"
+    - _patch_aws_ami_id is defined
+
+# =============================================================================
+# AZURE DISK SNAPSHOT
+# =============================================================================
+
+- name: Snapshot | Azure - Create disk snapshot
+  azure.azcollection.azure_rm_snapshot:
+    resource_group: "{{ patch_azure_resource_group }}"
+    name: "{{ patch_azure_snapshot_name }}"
+    location: "{{ azure_location | default(omit) }}"
+    source_uri: "{{ _azure_disk_uri | default(omit) }}"
+    source_type: disk
+    tags:
+      hostname: "{{ inventory_hostname }}"
+      patch_date: "{{ ansible_date_time.date }}"
+      created_by: ansible-patching
+  register: _azure_snapshot_result
+  delegate_to: localhost
+  when: patch_snapshot_provider == "azure"
+
+- name: Snapshot | Azure - Store snapshot ID
+  ansible.builtin.set_fact:
+    _patch_snapshot_id: "{{ _azure_snapshot_result.state.id | default('') }}"
+  when: patch_snapshot_provider == "azure"
+
+# =============================================================================
+# BTRFS SNAPSHOT (SUSE with Btrfs root)
+# =============================================================================
+
+- name: Snapshot | SUSE Btrfs - Create snapper snapshot
+  ansible.builtin.command:
+    cmd: snapper create --type pre --cleanup-algorithm number --description "pre-patch ansible {{ ansible_date_time.date }}" --print-number
+  register: _snapper_pre_result
+  changed_when: _snapper_pre_result.rc == 0
+  when:
+    - patch_snapshot_provider == "none"
+    - ansible_os_family == "Suse"
+
+- name: Snapshot | SUSE Btrfs - Store snapper snapshot number
+  ansible.builtin.set_fact:
+    _patch_snapper_pre_number: "{{ _snapper_pre_result.stdout | trim }}"
+  when:
+    - ansible_os_family == "Suse"
+    - _snapper_pre_result is defined
+    - _snapper_pre_result.rc is defined
+    - _snapper_pre_result.rc == 0
+
+- name: Snapshot | Display snapshot completion
+  ansible.builtin.debug:
+    msg: "Pre-patch snapshot completed. ID: {{ _patch_snapshot_id | default(_patch_snapper_pre_number | default('N/A')) }}"

@@ -1,0 +1,165 @@
+---
+# =============================================================================
+# RHEL / CentOS / Rocky Linux / AlmaLinux / Oracle Linux / Fedora PATCHING
+# Uses: ansible.builtin.dnf (dnf5 for F41+, RHEL10+)
+# =============================================================================
+
+- name: RHEL | Collect pre-patch installed packages
+  ansible.builtin.package_facts:
+    manager: rpm
+  tags: [report]
+
+- name: RHEL | Store pre-patch package list
+  ansible.builtin.set_fact:
+    _patch_pre_packages: "{{ ansible_facts.packages }}"
+  tags: [report]
+
+# --- Security-only patches ---------------------------------------------------
+
+- name: RHEL | List available security updates
+  ansible.builtin.command:
+    cmd: >
+      dnf updateinfo list updates
+      {% if patch_min_severity in ['critical', 'important'] %} --security{% endif %}
+      --quiet
+  register: _rhel_security_updates_raw
+  changed_when: false
+  when: patch_mode in ['security', 'cve']
+  tags: [report]
+
+- name: RHEL | Parse available security packages
+  ansible.builtin.set_fact:
+    _patch_available_security_packages: >-
+      {{ _rhel_security_updates_raw.stdout_lines
+         | select('match', '^(CVE|RHSA|RHBA|RHEA)-.*')
+         | map('regex_replace', '^\\S+\\s+\\S+\\s+(\\S+)$', '\\1')
+         | unique | list }}
+  when:
+    - patch_mode in ['security', 'cve']
+    - _rhel_security_updates_raw is defined
+  tags: [report]
+
+# --- Apply: security mode -----------------------------------------------------
+
+- name: RHEL | Apply security updates (security mode)
+  ansible.builtin.dnf:
+    name: "*"
+    state: latest
+    security: "{{ patch_mode == 'security' }}"
+    bugfix: "{{ patch_dnf_bugfix | bool }}"
+    update_only: true
+    exclude: "{{ patch_exclude_packages }}"
+    disable_gpg_check: "{{ patch_dnf_disable_gpg_check | bool }}"
+    update_cache: true
+  register: _rhel_patch_result
+  when: patch_mode == "security"
+  notify: Reboot linux host
+
+# --- Apply: all updates -------------------------------------------------------
+
+- name: RHEL | Apply all updates (all mode)
+  ansible.builtin.dnf:
+    name: "*"
+    state: latest
+    update_only: true
+    exclude: "{{ patch_exclude_packages }}"
+    disable_gpg_check: "{{ patch_dnf_disable_gpg_check | bool }}"
+    update_cache: true
+  register: _rhel_patch_result
+  when: patch_mode == "all"
+  notify: Reboot linux host
+
+# --- Apply: CVE mode (packages resolved by cve_lookup.yml) -------------------
+
+- name: RHEL | Apply CVE-specific packages
+  ansible.builtin.dnf:
+    name: "{{ _patch_cve_resolved_packages | default([]) }}"
+    state: latest
+    update_only: true
+    exclude: "{{ patch_exclude_packages }}"
+    disable_gpg_check: "{{ patch_dnf_disable_gpg_check | bool }}"
+  register: _rhel_patch_result
+  when:
+    - patch_mode == "cve"
+    - _patch_cve_resolved_packages is defined
+    - _patch_cve_resolved_packages | length > 0
+  notify: Reboot linux host
+
+- name: RHEL | Warn if no packages found for given CVEs
+  ansible.builtin.debug:
+    msg: "No packages found for CVEs: {{ patch_cve_ids | join(', ') }}. Nothing to patch."
+  when:
+    - patch_mode == "cve"
+    - _patch_cve_resolved_packages is not defined or _patch_cve_resolved_packages | length == 0
+
+# --- Apply: custom package list -----------------------------------------------
+
+- name: RHEL | Apply custom package list
+  ansible.builtin.dnf:
+    name: "{{ patch_package_list }}"
+    state: latest
+    update_only: true
+    exclude: "{{ patch_exclude_packages }}"
+    disable_gpg_check: "{{ patch_dnf_disable_gpg_check | bool }}"
+  register: _rhel_patch_result
+  when: patch_mode == "custom"
+  notify: Reboot linux host
+
+# --- Check if reboot is required ----------------------------------------------
+
+- name: RHEL | Check if reboot is required (needs-restarting)
+  ansible.builtin.command:
+    cmd: needs-restarting -r
+  register: _rhel_reboot_required
+  changed_when: false
+  failed_when: false
+  when: patch_allow_reboot | bool
+
+- name: RHEL | Install dnf-utils if needs-restarting is missing
+  ansible.builtin.dnf:
+    name: dnf-utils
+    state: present
+  when:
+    - patch_allow_reboot | bool
+    - _rhel_reboot_required is defined
+    - _rhel_reboot_required.rc == 127
+
+- name: RHEL | Set reboot required fact
+  ansible.builtin.set_fact:
+    _patch_reboot_required: "{{ _rhel_reboot_required.rc | default(0) == 1 }}"
+
+- name: RHEL | Reboot if kernel or critical libraries updated
+  ansible.builtin.reboot:
+    reboot_timeout: "{{ patch_reboot_timeout }}"
+    pre_reboot_delay: "{{ patch_pre_reboot_delay }}"
+    post_reboot_delay: "{{ patch_post_reboot_delay }}"
+    test_command: whoami
+  when:
+    - patch_allow_reboot | bool
+    - _patch_reboot_required | bool or patch_force_reboot | bool
+
+# --- Collect post-patch data --------------------------------------------------
+
+- name: RHEL | Collect post-patch installed packages
+  ansible.builtin.package_facts:
+    manager: rpm
+  tags: [report]
+
+- name: RHEL | Store post-patch package list and patch results
+  ansible.builtin.set_fact:
+    _patch_post_packages: "{{ ansible_facts.packages }}"
+    _patch_result: "{{ _rhel_patch_result | default({}) }}"
+    _patch_rebooted: "{{ _patch_reboot_required | default(false) }}"
+  tags: [report]
+
+- name: RHEL | Get kernel version after patching
+  ansible.builtin.command:
+    cmd: uname -r
+  register: _rhel_kernel_version
+  changed_when: false
+  tags: [report]
+
+- name: RHEL | Store kernel info
+  ansible.builtin.set_fact:
+    _patch_kernel_version: "{{ _rhel_kernel_version.stdout }}"
+  tags: [report]

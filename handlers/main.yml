@@ -1,0 +1,38 @@
+---
+- name: Reboot linux host
+  ansible.builtin.reboot:
+    reboot_timeout: "{{ patch_reboot_timeout }}"
+    pre_reboot_delay: "{{ patch_pre_reboot_delay }}"
+    post_reboot_delay: "{{ patch_post_reboot_delay }}"
+    test_command: whoami
+  when:
+    - ansible_os_family != "Windows"
+    - patch_allow_reboot | bool
+
+- name: Reboot windows host
+  ansible.windows.win_reboot:
+    reboot_timeout: "{{ patch_reboot_timeout }}"
+    pre_reboot_delay: "{{ patch_pre_reboot_delay }}"
+    post_reboot_delay: "{{ patch_post_reboot_delay }}"
+    test_command: whoami
+  when:
+    - ansible_os_family == "Windows"
+    - patch_allow_reboot | bool
+
+- name: Start stopped services
+  ansible.builtin.service:
+    name: "{{ item }}"
+    state: started
+  loop: "{{ patch_start_services_after_patch }}"
+  when:
+    - ansible_os_family != "Windows"
+    - patch_start_services_after_patch | length > 0
+
+- name: Start stopped services windows
+  ansible.windows.win_service:
+    name: "{{ item }}"
+    state: started
+  loop: "{{ patch_start_services_after_patch }}"
+  when:
+    - ansible_os_family == "Windows"
+    - patch_start_services_after_patch | length > 0

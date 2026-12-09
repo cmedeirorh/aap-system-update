@@ -1,0 +1,20 @@
+---
+# Example: Apply security patches to all hosts
+# Usage: ansible-playbook -i inventory patch_all_security.yml
+
+- name: Security patching - all platforms
+  hosts: all
+  become: true
+  gather_facts: true
+
+  vars:
+    patch_mode: security
+    patch_min_severity: moderate
+    patch_allow_reboot: true
+    patch_generate_report: true
+    patch_report_formats:
+      - html
+      - json
+
+  roles:
+    - role: system_patching
