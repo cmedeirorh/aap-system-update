@@ -2,24 +2,25 @@
 # AAP Configuration as Code — dispatch playbook
 # Loads all resource files in this directory and applies them to AAP 2.6+
 #
-# Can be run two ways:
+# Usage — pass controller credentials as extra vars OR environment variables:
 #
-# 1. From your local machine (recommended for initial bootstrap):
-#      ansible-galaxy collection install infra.aap_configuration
-#      ansible-playbook config_as_code/playbook_dispatch.yml \
-#        -e controller_hostname=https://aap.example.com \
-#        -e controller_username=admin \
-#        -e controller_password=secret \
-#        -e controller_validate_certs=true
+#   # Extra vars (command line)
+#   ansible-playbook config_as_code/playbook_dispatch.yml \
+#     -e controller_hostname=https://aap.example.com \
+#     -e controller_username=admin \
+#     -e controller_password=secret
 #
-# 2. As an AAP job template (infra.aap_configuration must be in the EE):
-#      Playbook: config_as_code/playbook_dispatch.yml
-#      Inventory: localhost
-#      Connection: local
-#      Extra vars: controller_hostname, controller_username, controller_password
+#   # Environment variables (CI/CD friendly)
+#   export CONTROLLER_HOST=https://aap.example.com
+#   export CONTROLLER_USERNAME=admin
+#   export CONTROLLER_PASSWORD=secret
+#   ansible-playbook config_as_code/playbook_dispatch.yml
 #
 # Override the target organization (default: Default):
 #   -e aap_organization="My Org"
+#
+# Prerequisites:
+#   ansible-galaxy collection install infra.aap_configuration
 
 - name: Apply AAP Configuration as Code
   hosts: localhost
@@ -31,7 +32,17 @@
     controller_validate_certs: true
     aap_organization: Default
 
+  environment:
+    CONTROLLER_HOST: "{{ controller_hostname | default(lookup('env', 'CONTROLLER_HOST')) }}"
+    CONTROLLER_USERNAME: "{{ controller_username | default(lookup('env', 'CONTROLLER_USERNAME')) }}"
+    CONTROLLER_PASSWORD: "{{ controller_password | default(lookup('env', 'CONTROLLER_PASSWORD')) }}"
+    CONTROLLER_VERIFY_SSL: "{{ controller_validate_certs | string }}"
+
   pre_tasks:
+    - name: Show target controller
+      ansible.builtin.debug:
+        msg: "Configuring AAP at: {{ controller_hostname | default(lookup('env', 'CONTROLLER_HOST')) }}"
+
     - name: Load all CaC resource files
       ansible.builtin.include_vars:
         dir: "{{ playbook_dir }}"
