@@ -1,0 +1,32 @@
+---
+galaxy_info:
+  role_name: report_server
+  author: cmedeiro
+  description: >
+    Deploys a centralized patch reporting server on RHEL 9+ using rootless podman.
+    Runs PostgreSQL 16 and Grafana 11 as Quadlet systemd user services.
+    Stores patch run history, system facts, and CVE findings; serves dashboards via Grafana.
+  license: Apache-2.0
+  min_ansible_version: "2.15"
+  platforms:
+    - name: EL
+      versions:
+        - "9"
+        - "10"
+  galaxy_tags:
+    - reporting
+    - grafana
+    - postgresql
+    - podman
+    - patching
+    - cve
+
+collections:
+  - name: containers.podman
+    version: ">=1.11.0"
+  - name: community.postgresql
+    version: ">=3.4.0"
+  - name: ansible.posix
+    version: ">=1.5.0"
+
+dependencies: []

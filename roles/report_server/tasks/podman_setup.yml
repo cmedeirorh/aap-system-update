@@ -1,0 +1,50 @@
+---
+- name: Podman | Install podman and dependencies
+  ansible.builtin.dnf:
+    name:
+      - podman
+      - slirp4netns
+      - fuse-overlayfs
+      - containernetworking-plugins
+    state: present
+    update_cache: true
+
+- name: Podman | Ensure /etc/subuid entry exists for reporting user
+  ansible.builtin.lineinfile:
+    path: /etc/subuid
+    regexp: "^{{ report_system_user }}:"
+    line: "{{ report_system_user }}:100000:65536"
+    create: true
+    mode: "0644"
+
+- name: Podman | Ensure /etc/subgid entry exists for reporting user
+  ansible.builtin.lineinfile:
+    path: /etc/subgid
+    regexp: "^{{ report_system_user }}:"
+    line: "{{ report_system_user }}:100000:65536"
+    create: true
+    mode: "0644"
+
+- name: Podman | Create podman volumes for persistence
+  containers.podman.podman_volume:
+    name: "{{ item }}"
+    state: present
+  become: true
+  become_user: "{{ report_system_user }}"
+  loop:
+    - "{{ report_db_data_volume }}"
+    - "{{ report_grafana_data_volume }}"
+
+- name: Podman | Pull PostgreSQL image
+  containers.podman.podman_image:
+    name: "{{ report_db_image }}"
+    state: present
+  become: true
+  become_user: "{{ report_system_user }}"
+
+- name: Podman | Pull Grafana image
+  containers.podman.podman_image:
+    name: "{{ report_grafana_image }}"
+    state: present
+  become: true
+  become_user: "{{ report_system_user }}"

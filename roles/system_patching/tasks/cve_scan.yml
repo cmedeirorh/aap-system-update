@@ -1,0 +1,155 @@
+---
+# =============================================================================
+# CVE SCAN — OS-native pre/post patch vulnerability scan
+# Called with: patch_cve_scan_phase: pre | post
+# Results stored in _patch_cve_scan_results (list of dicts)
+# =============================================================================
+
+# --- RHEL / Amazon Linux -----------------------------------------------------
+
+- name: CVE Scan | RHEL - Query outstanding CVEs via dnf updateinfo
+  ansible.builtin.command:
+    cmd: dnf updateinfo list cves --security --quiet
+  register: _cve_scan_rhel_raw
+  changed_when: false
+  failed_when: false
+  when: ansible_os_family == "RedHat" or ansible_distribution == "Amazon"
+  tags: [cve_scan]
+
+- name: CVE Scan | RHEL - Parse CVE list
+  ansible.builtin.set_fact:
+    _patch_cve_scan_results: >-
+      {{
+        _cve_scan_rhel_raw.stdout_lines
+        | select('match', '^CVE-')
+        | map('regex_replace', '^(CVE-[0-9]+-[0-9]+)\s+(\S+)\s+(\S+).*$', '\1|\2|\3')
+        | map('split', '|')
+        | map('zip', ['cve_id', 'severity', 'affected_package'])
+        | map('map', 'list')
+        | map('community.general.dict')
+        | list
+      }}
+  when:
+    - ansible_os_family == "RedHat" or ansible_distribution == "Amazon"
+    - _cve_scan_rhel_raw is defined
+    - _cve_scan_rhel_raw.stdout_lines is defined
+  tags: [cve_scan]
+
+# --- SUSE --------------------------------------------------------------------
+
+- name: CVE Scan | SUSE - Query outstanding CVEs via zypper
+  ansible.builtin.command:
+    cmd: zypper --non-interactive --quiet list-patches --cve
+  register: _cve_scan_suse_raw
+  changed_when: false
+  failed_when: false
+  when: ansible_os_family == "Suse"
+  tags: [cve_scan]
+
+- name: CVE Scan | SUSE - Parse CVE list
+  ansible.builtin.set_fact:
+    _patch_cve_scan_results: >-
+      {{
+        _cve_scan_suse_raw.stdout_lines
+        | select('match', '.*CVE-[0-9]+-[0-9]+.*')
+        | map('regex_findall', 'CVE-[0-9]+-[0-9]+')
+        | flatten
+        | unique
+        | map('community.general.dict', keys=['cve_id'], values=[])
+        | list
+      }}
+  when:
+    - ansible_os_family == "Suse"
+    - _cve_scan_suse_raw is defined
+  tags: [cve_scan]
+
+# --- Debian / Ubuntu ---------------------------------------------------------
+
+- name: CVE Scan | Debian - Ensure debsecan is installed
+  ansible.builtin.apt:
+    name: debsecan
+    state: present
+  failed_when: false
+  when: ansible_os_family == "Debian"
+  tags: [cve_scan]
+
+- name: CVE Scan | Debian - Query outstanding CVEs via debsecan
+  ansible.builtin.command:
+    cmd: debsecan --format=detail --only-fixed
+  register: _cve_scan_deb_raw
+  changed_when: false
+  failed_when: false
+  when: ansible_os_family == "Debian"
+  tags: [cve_scan]
+
+- name: CVE Scan | Debian - Parse CVE list
+  ansible.builtin.set_fact:
+    _patch_cve_scan_results: >-
+      {{
+        _cve_scan_deb_raw.stdout_lines
+        | select('match', '^CVE-')
+        | map('regex_replace', '^(CVE-[0-9]+-[0-9]+)\s+(\S+)\s*(.*)$', '\1|\2|\3')
+        | map('split', '|')
+        | map('zip', ['cve_id', 'affected_package', 'description'])
+        | map('map', 'list')
+        | map('community.general.dict')
+        | list
+      }}
+  when:
+    - ansible_os_family == "Debian"
+    - _cve_scan_deb_raw is defined
+  tags: [cve_scan]
+
+# --- Windows -----------------------------------------------------------------
+
+- name: CVE Scan | Windows - Query pending security updates
+  ansible.windows.win_updates:
+    state: searched
+    category_names:
+      - SecurityUpdates
+      - CriticalUpdates
+  register: _cve_scan_win_raw
+  when: ansible_os_family == "Windows"
+  tags: [cve_scan]
+
+- name: CVE Scan | Windows - Build CVE results from KB list
+  ansible.builtin.set_fact:
+    _patch_cve_scan_results: >-
+      {{
+        (_cve_scan_win_raw.updates | default({})).values()
+        | map(attribute='kb_articles', default=[])
+        | flatten
+        | map('community.general.dict', keys=['cve_id', 'severity', 'affected_package'],
+              values=[item, 'unknown', 'windows'])
+        | list
+      }}
+  when:
+    - ansible_os_family == "Windows"
+    - _cve_scan_win_raw is defined
+  tags: [cve_scan]
+
+# --- Fallback: ensure fact is always defined ---------------------------------
+
+- name: CVE Scan | Ensure _patch_cve_scan_results is defined
+  ansible.builtin.set_fact:
+    _patch_cve_scan_results: "{{ _patch_cve_scan_results | default([]) }}"
+  tags: [cve_scan]
+
+- name: CVE Scan | Display scan summary
+  ansible.builtin.debug:
+    msg: "CVE scan ({{ patch_cve_scan_phase }}) on {{ inventory_hostname }}: {{ _patch_cve_scan_results | length }} finding(s)"
+  tags: [cve_scan]
+
+# --- Store results keyed by phase --------------------------------------------
+
+- name: CVE Scan | Store results by phase (pre)
+  ansible.builtin.set_fact:
+    _patch_cve_pre_results: "{{ _patch_cve_scan_results }}"
+  when: patch_cve_scan_phase == "pre"
+  tags: [cve_scan]
+
+- name: CVE Scan | Store results by phase (post)
+  ansible.builtin.set_fact:
+    _patch_cve_post_results: "{{ _patch_cve_scan_results }}"
+  when: patch_cve_scan_phase == "post"
+  tags: [cve_scan]

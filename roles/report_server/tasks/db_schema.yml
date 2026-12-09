@@ -1,0 +1,82 @@
+---
+- name: DB Schema | Install python3-psycopg2 for community.postgresql
+  ansible.builtin.dnf:
+    name: python3-psycopg2
+    state: present
+
+- name: DB Schema | Copy schema SQL to report node
+  ansible.builtin.copy:
+    src: db_schema.sql
+    dest: /tmp/patchdb_schema.sql
+    mode: "0600"
+
+- name: DB Schema | Create application database
+  community.postgresql.postgresql_db:
+    name: "{{ report_db_name }}"
+    state: present
+    login_host: 127.0.0.1
+    login_port: "{{ report_db_port }}"
+    login_user: postgres
+    login_password: "{{ report_db_password }}"
+  no_log: true
+
+- name: DB Schema | Create application user
+  community.postgresql.postgresql_user:
+    name: "{{ report_db_user }}"
+    password: "{{ report_db_password }}"
+    login_host: 127.0.0.1
+    login_port: "{{ report_db_port }}"
+    login_user: postgres
+    login_password: "{{ report_db_password }}"
+    state: present
+  no_log: true
+
+- name: DB Schema | Grant privileges on database
+  community.postgresql.postgresql_privs:
+    database: "{{ report_db_name }}"
+    role: "{{ report_db_user }}"
+    privs: ALL
+    type: database
+    login_host: 127.0.0.1
+    login_port: "{{ report_db_port }}"
+    login_user: postgres
+    login_password: "{{ report_db_password }}"
+  no_log: true
+
+- name: DB Schema | Apply schema (idempotent — IF NOT EXISTS throughout)
+  community.postgresql.postgresql_script:
+    db: "{{ report_db_name }}"
+    path: /tmp/patchdb_schema.sql
+    login_host: 127.0.0.1
+    login_port: "{{ report_db_port }}"
+    login_user: "{{ report_db_user }}"
+    login_password: "{{ report_db_password }}"
+  no_log: true
+
+- name: DB Schema | Grant table privileges to app user
+  community.postgresql.postgresql_privs:
+    database: "{{ report_db_name }}"
+    role: "{{ report_db_user }}"
+    privs: ALL
+    type: table
+    objs: ALL_IN_SCHEMA
+    schema: public
+    login_host: 127.0.0.1
+    login_port: "{{ report_db_port }}"
+    login_user: postgres
+    login_password: "{{ report_db_password }}"
+  no_log: true
+
+- name: DB Schema | Grant sequence privileges to app user
+  community.postgresql.postgresql_privs:
+    database: "{{ report_db_name }}"
+    role: "{{ report_db_user }}"
+    privs: ALL
+    type: sequence
+    objs: ALL_IN_SCHEMA
+    schema: public
+    login_host: 127.0.0.1
+    login_port: "{{ report_db_port }}"
+    login_user: postgres
+    login_password: "{{ report_db_password }}"
+  no_log: true

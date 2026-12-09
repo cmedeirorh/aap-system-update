@@ -1,0 +1,23 @@
+---
+- name: Firewall | Ensure firewalld is installed and running
+  ansible.builtin.systemd:
+    name: firewalld
+    state: started
+    enabled: true
+
+- name: Firewall | Open Grafana port
+  ansible.posix.firewalld:
+    port: "{{ report_grafana_port }}/tcp"
+    permanent: true
+    state: enabled
+    immediate: true
+  when: report_grafana_public | bool
+
+- name: Firewall | Allow PostgreSQL from AAP controller sources
+  ansible.posix.firewalld:
+    rich_rule: "rule family=ipv4 source address={{ item }} port port={{ report_db_port }} protocol=tcp accept"
+    permanent: true
+    state: enabled
+    immediate: true
+  loop: "{{ report_allowed_db_sources }}"
+  when: report_allowed_db_sources | length > 0

@@ -1,0 +1,32 @@
+---
+# PostgreSQL container settings
+report_db_name: patchdb
+report_db_user: patchuser
+report_db_password: "changeme_use_vault"   # override with Ansible Vault
+report_db_port: 5432
+report_db_image: "docker.io/library/postgres:16"
+report_db_data_volume: reporting_pgdata
+
+# Grafana container settings
+report_grafana_port: 3000
+report_grafana_image: "docker.io/grafana/grafana:11.0.0"
+report_grafana_admin_user: admin
+report_grafana_admin_password: "changeme_use_vault"   # override with Ansible Vault
+report_grafana_data_volume: reporting_grafana_data
+
+# System user that runs rootless podman containers
+report_system_user: reporting
+report_system_group: reporting
+report_config_base: /etc/reporting
+report_data_base: /var/lib/reporting
+
+# Network — AAP controller IP(s) allowed to reach PostgreSQL
+# Set to the IP or CIDR of your Ansible controller; defaults to localhost-only if empty
+report_allowed_db_sources: []    # e.g. ["192.168.1.10/32"]
+
+# Whether to open Grafana to the public interface (true) or only localhost (false)
+report_grafana_public: true
+
+# TLS — set paths to cert/key on the report node to enable HTTPS for Grafana
+report_grafana_tls_cert: ""
+report_grafana_tls_key: ""

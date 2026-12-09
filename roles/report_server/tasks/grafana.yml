@@ -1,0 +1,73 @@
+---
+- name: Grafana | Write PostgreSQL datasource provisioning file
+  ansible.builtin.template:
+    src: grafana_datasource.yml.j2
+    dest: "{{ report_config_base }}/grafana/provisioning/datasources/postgresql.yml"
+    owner: "{{ report_system_user }}"
+    group: "{{ report_system_group }}"
+    mode: "0640"
+  notify: Restart grafana container
+
+- name: Grafana | Write dashboard provider provisioning file
+  ansible.builtin.copy:
+    dest: "{{ report_config_base }}/grafana/provisioning/dashboards/all.yml"
+    owner: "{{ report_system_user }}"
+    group: "{{ report_system_group }}"
+    mode: "0640"
+    content: |
+      apiVersion: 1
+      providers:
+        - name: patch-reporting
+          orgId: 1
+          folder: Patch Reporting
+          type: file
+          disableDeletion: true
+          updateIntervalSeconds: 60
+          options:
+            path: /etc/grafana/provisioning/dashboards/files
+
+- name: Grafana | Copy patch overview dashboard
+  ansible.builtin.copy:
+    src: grafana/patch_overview.json
+    dest: "{{ report_config_base }}/grafana/dashboards/patch_overview.json"
+    owner: "{{ report_system_user }}"
+    group: "{{ report_system_group }}"
+    mode: "0640"
+  notify: Restart grafana container
+
+- name: Grafana | Write Quadlet container unit
+  ansible.builtin.template:
+    src: grafana.container.j2
+    dest: "/home/{{ report_system_user }}/.config/containers/systemd/reporting-grafana.container"
+    owner: "{{ report_system_user }}"
+    group: "{{ report_system_group }}"
+    mode: "0640"
+  notify:
+    - Reload systemd user daemon
+    - Restart grafana container
+
+- name: Grafana | Reload systemd user daemon now
+  ansible.builtin.meta: flush_handlers
+
+- name: Grafana | Enable and start reporting-grafana service
+  ansible.builtin.systemd:
+    name: reporting-grafana
+    state: started
+    enabled: true
+    scope: user
+  become: true
+  become_user: "{{ report_system_user }}"
+
+- name: Grafana | Wait for Grafana to respond
+  ansible.builtin.uri:
+    url: "http://127.0.0.1:{{ report_grafana_port }}/api/health"
+    status_code: [200]
+  register: _grafana_health
+  until: _grafana_health.status == 200
+  retries: 18
+  delay: 10
+
+- name: Grafana | Display access URL
+  ansible.builtin.debug:
+    msg: "Grafana is available at http://{{ ansible_default_ipv4.address }}:{{ report_grafana_port }}"
+  no_log: false

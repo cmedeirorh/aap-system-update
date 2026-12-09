@@ -1,0 +1,51 @@
+---
+- name: System User | Create reporting group
+  ansible.builtin.group:
+    name: "{{ report_system_group }}"
+    system: true
+    state: present
+
+- name: System User | Create reporting user
+  ansible.builtin.user:
+    name: "{{ report_system_user }}"
+    group: "{{ report_system_group }}"
+    system: true
+    shell: /sbin/nologin
+    home: "/home/{{ report_system_user }}"
+    create_home: true
+    state: present
+
+- name: System User | Enable linger so user services survive logout
+  ansible.builtin.command:
+    cmd: "loginctl enable-linger {{ report_system_user }}"
+  register: _linger_result
+  changed_when: _linger_result.rc == 0
+  failed_when: false
+
+- name: System User | Create config and data directories
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    owner: "{{ report_system_user }}"
+    group: "{{ report_system_group }}"
+    mode: "0750"
+  loop:
+    - "{{ report_config_base }}"
+    - "{{ report_config_base }}/grafana"
+    - "{{ report_config_base }}/grafana/provisioning"
+    - "{{ report_config_base }}/grafana/provisioning/datasources"
+    - "{{ report_config_base }}/grafana/provisioning/dashboards"
+    - "{{ report_config_base }}/grafana/dashboards"
+    - "{{ report_data_base }}"
+    - "/home/{{ report_system_user }}/.config"
+    - "/home/{{ report_system_user }}/.config/containers"
+    - "/home/{{ report_system_user }}/.config/containers/systemd"
+
+- name: System User | Set XDG_RUNTIME_DIR in reporting user's .bashrc
+  ansible.builtin.lineinfile:
+    path: "/home/{{ report_system_user }}/.bashrc"
+    line: 'export XDG_RUNTIME_DIR=/run/user/$(id -u)'
+    create: true
+    mode: "0644"
+    owner: "{{ report_system_user }}"
+    group: "{{ report_system_group }}"

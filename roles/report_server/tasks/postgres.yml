@@ -1,0 +1,30 @@
+---
+- name: PostgreSQL | Write Quadlet container unit
+  ansible.builtin.template:
+    src: postgres.container.j2
+    dest: "/home/{{ report_system_user }}/.config/containers/systemd/reporting-postgres.container"
+    owner: "{{ report_system_user }}"
+    group: "{{ report_system_group }}"
+    mode: "0640"
+  notify:
+    - Reload systemd user daemon
+    - Restart postgres container
+
+- name: PostgreSQL | Reload systemd user daemon now (flush handlers)
+  ansible.builtin.meta: flush_handlers
+
+- name: PostgreSQL | Enable and start reporting-postgres service
+  ansible.builtin.systemd:
+    name: reporting-postgres
+    state: started
+    enabled: true
+    scope: user
+  become: true
+  become_user: "{{ report_system_user }}"
+
+- name: PostgreSQL | Wait for PostgreSQL to accept connections
+  ansible.builtin.wait_for:
+    host: 127.0.0.1
+    port: "{{ report_db_port }}"
+    timeout: 60
+    delay: 5

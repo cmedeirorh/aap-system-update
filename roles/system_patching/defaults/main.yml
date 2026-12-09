@@ -170,6 +170,25 @@ patch_aap_extra_vars: {}               # Extra vars passed to both AAP job templ
 patch_aap_job_timeout: 600             # Seconds to wait for the AAP job to complete
 
 # =============================================================================
+# CENTRALISED REPORT DATABASE SETTINGS
+# =============================================================================
+
+# Set to true to push patch results to the centralised PostgreSQL report server
+patch_report_db_enabled: true
+
+# Hostname or IP of the report node (must be in inventory)
+patch_report_db_host: "report"
+
+# PostgreSQL connection details (must match report_server role defaults or vault)
+patch_report_db_port: 5432
+patch_report_db_name: patchdb
+patch_report_db_user: patchuser
+patch_report_db_password: "changeme_use_vault"   # always override with Ansible Vault
+
+# Enable CVE scanning before and after patching (requires OS-native tools)
+patch_cve_scan_enabled: true
+
+# =============================================================================
 # CVE LOOKUP SETTINGS
 # =============================================================================
 

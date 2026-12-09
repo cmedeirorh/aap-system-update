@@ -64,6 +64,8 @@ The `collections/requirements.yml` in this repository installs:
 | `community.general` | `zypper`, `slack`, `mail`, and others |
 | `community.windows` | Additional Windows modules |
 | `servicenow.itsm` | ServiceNow ITSM Change Request management |
+| `containers.podman` | Rootless podman containers (report server) |
+| `community.postgresql` | PostgreSQL management (report server) |
 
 Optional (uncomment in `requirements.yml`):
 
@@ -153,6 +155,18 @@ All variables have defaults in `defaults/main.yml`. Override any of them in your
 | `patch_maintenance_window_start` | `02:00` | Window start (HH:MM, host local time) |
 | `patch_maintenance_window_end` | `06:00` | Window end |
 | `patch_maintenance_window_days` | `[5, 6]` | Days allowed (0=Mon … 6=Sun) |
+
+### Centralised Report Database
+
+| Variable | Default | Description |
+|----------|---------|-------------|
+| `patch_report_db_enabled` | `false` | Push results to centralised PostgreSQL report server |
+| `patch_report_db_host` | `report` | Hostname of the report node (must be in inventory) |
+| `patch_report_db_port` | `5432` | PostgreSQL port on the report node |
+| `patch_report_db_name` | `patchdb` | Database name |
+| `patch_report_db_user` | `patchuser` | Database username |
+| `patch_report_db_password` | — | Database password — always use Ansible Vault |
+| `patch_cve_scan_enabled` | `false` | Run OS-native CVE scan before and after patching |
 
 ### Notifications
 
@@ -416,6 +430,84 @@ When `patch_snapshot_provider: none` and rollback is triggered:
 - **RHEL/Amazon**: `dnf history undo last` reverts the last DNF transaction
 - **SUSE**: `snapper rollback` (Btrfs)
 - **Debian/Ubuntu**: No native rollback; logs a warning and recommends snapshot-based approach
+
+---
+
+## Centralised Patch Reporting
+
+The repo ships a dedicated `report_server` role that deploys a full reporting stack on a RHEL 9+ host using rootless podman containers managed by systemd Quadlet units.
+
+### Architecture
+
+```
+Managed Nodes  ──→  Ansible Controller  ──→  report.example.com
+(patch data,                                  ├── PostgreSQL 16  (port 5432)
+ CVE findings)                                │   └── patchdb database
+                                              └── Grafana 11      (port 3000)
+                                                  └── pre-built patch dashboards
+```
+
+**PostgreSQL 16** stores all historical data:
+- Patch runs (status, kernel before/after, packages updated, duration)
+- Updated package lists per run
+- System facts snapshot (JSONB) — OS, architecture, memory, CPU, virtualisation
+- CVE findings (pre-patch and post-patch scans, remediation status)
+
+**Grafana 11** serves authenticated web dashboards (anonymous access disabled) at `http://<report-host>:3000`. A `patch-reporting` dashboard folder is provisioned automatically with panels for:
+- Summary stats: total runs, success rate %, CVEs found, CVEs fixed
+- Patch activity time series (last 90 days)
+- Patch status pie chart
+- Recent patch runs table with color-coded status
+- CVE severity bar chart (pre vs post)
+- Outstanding CVEs table (pre-patch, not yet fixed)
+
+### Deploy the report server
+
+```bash
+# 1. Add the report node to inventories/hosts.yml under report_servers:
+#    report.example.com:
+#      ansible_user: ansible
+
+# 2. Install required collections
+ansible-galaxy collection install -r collections/requirements.yml
+
+# 3. Deploy
+ansible-playbook playbooks/setup_report_server.yml \
+  -e vault_report_db_password=YOURPASSWORD \
+  -e vault_grafana_admin_password=YOURPASSWORD
+
+# Or with vault file
+ansible-playbook playbooks/setup_report_server.yml \
+  --vault-password-file vault_pass.txt
+```
+
+Grafana will be available at `http://<report-host>:3000` once the play completes.
+
+### Enable reporting in patching runs
+
+Add these variables to your patching playbook or group vars:
+
+```yaml
+vars:
+  patch_report_db_enabled: true
+  patch_report_db_host: report.example.com
+  patch_report_db_password: "{{ vault_report_db_password }}"
+
+  patch_cve_scan_enabled: true   # optional: also scan CVEs before/after
+```
+
+### CVE Scanning
+
+When `patch_cve_scan_enabled: true`, the role runs an OS-native CVE scan immediately before and after patching. Results are stored in the report database and surfaced in Grafana.
+
+| OS Family | Tool used |
+|-----------|-----------|
+| RHEL / Amazon Linux | `dnf updateinfo list cves --security` |
+| SUSE | `zypper list-patches --cve` |
+| Debian / Ubuntu | `debsecan --format=detail --only-fixed` |
+| Windows | `win_updates state=searched` (KB enumeration) |
+
+The scan compares pre- and post-patch findings to mark CVEs as `fixed_in_run`, giving you a clear before/after remediation report in Grafana.
 
 ---
 
@@ -687,13 +779,36 @@ aap-system-update/
 │   └── requirements.yml           # Collection install list
 ├── inventories/
 │   └── hosts.yml                  # Multi-platform host inventory
+│                                  #   groups: linux_servers, windows_servers,
+│                                  #           report_servers
 ├── playbooks/
 │   ├── patch_all_security.yml     # Security patches — all platforms
 │   ├── patch_cve.yml              # CVE-targeted patching
 │   ├── patch_windows_only.yml     # Windows-specific patching
 │   ├── patch_with_servicenow.yml  # Full ServiceNow CR lifecycle
-│   └── patch_with_snapshot_rollback.yml  # VMware snapshot + auto-rollback
+│   ├── patch_with_snapshot_rollback.yml  # VMware snapshot + auto-rollback
+│   └── setup_report_server.yml    # Deploy PostgreSQL + Grafana report node
 └── roles/
+    ├── report_server/             # Centralised reporting stack
+    │   ├── defaults/main.yml      # PostgreSQL, Grafana, network defaults
+    │   ├── meta/main.yml          # Galaxy metadata + collection deps
+    │   ├── handlers/main.yml      # Systemd user daemon reload, container restarts
+    │   ├── files/
+    │   │   ├── db_schema.sql      # PostgreSQL schema (IF NOT EXISTS, idempotent)
+    │   │   └── grafana/
+    │   │       └── patch_overview.json  # Pre-built Grafana dashboard
+    │   ├── templates/
+    │   │   ├── postgres.container.j2    # Quadlet unit for PostgreSQL 16
+    │   │   ├── grafana.container.j2     # Quadlet unit for Grafana 11
+    │   │   └── grafana_datasource.yml.j2  # Grafana PostgreSQL datasource
+    │   └── tasks/
+    │       ├── main.yml           # Orchestrator
+    │       ├── system_user.yml    # Create reporting user, enable linger
+    │       ├── podman_setup.yml   # Install podman, pull images, create volumes
+    │       ├── postgres.yml       # Deploy PostgreSQL container via Quadlet
+    │       ├── db_schema.yml      # Apply database schema and grants
+    │       ├── grafana.yml        # Deploy Grafana container, provision datasource
+    │       └── firewall.yml       # Open Grafana port, allow DB sources
     └── system_patching/
         ├── defaults/main.yml      # All configurable defaults
         ├── vars/main.yml          # Internal constants
@@ -711,6 +826,8 @@ aap-system-update/
             ├── snapshot_cleanup.yml  # Delete snapshot after success
             ├── report_pre.yml     # Collect pre-patch data
             ├── report_post.yml    # Generate reports
+            ├── cve_scan.yml       # OS-native CVE scan (pre/post patch)
+            ├── report_db_push.yml # Push results to centralised PostgreSQL
             ├── cve_lookup.yml     # CVE → package resolution
             ├── patch_rhel.yml     # RHEL / Rocky / Alma / Oracle / Fedora
             ├── patch_debian.yml   # Ubuntu / Debian / Raspberry Pi

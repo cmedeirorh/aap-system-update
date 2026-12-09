@@ -16,6 +16,11 @@
       - distribution
   tags: [always]
 
+- name: Generate unique run UUID for this patch execution
+  ansible.builtin.set_fact:
+    patch_run_uuid: "{{ ansible_date_time.iso8601_micro | to_uuid }}"
+  tags: [always]
+
 - name: Check maintenance window
   ansible.builtin.include_tasks: maintenance_window.yml
   when: patch_enforce_maintenance_window | bool
@@ -44,6 +49,16 @@
   ansible.builtin.include_tasks: report_pre.yml
   when: patch_generate_report | bool
   tags: [report, pre_report]
+
+# ---------------------------------------------------------------------------
+# CVE SCAN - pre-patch vulnerability scan
+# ---------------------------------------------------------------------------
+- name: CVE scan - pre-patch
+  ansible.builtin.include_tasks: cve_scan.yml
+  vars:
+    patch_cve_scan_phase: pre
+  when: patch_cve_scan_enabled | bool
+  tags: [cve_scan]
 
 # ---------------------------------------------------------------------------
 # CVE LOOKUP - translate CVE IDs to packages
@@ -157,6 +172,26 @@
   ansible.builtin.include_tasks: report_post.yml
   when: patch_generate_report | bool
   tags: [report, post_report]
+
+# ---------------------------------------------------------------------------
+# CVE SCAN - post-patch vulnerability scan
+# ---------------------------------------------------------------------------
+- name: CVE scan - post-patch
+  ansible.builtin.include_tasks: cve_scan.yml
+  vars:
+    patch_cve_scan_phase: post
+  when: patch_cve_scan_enabled | bool
+  tags: [cve_scan]
+
+# ---------------------------------------------------------------------------
+# PUSH RESULTS TO REPORT DATABASE
+# ---------------------------------------------------------------------------
+- name: Push results to report database
+  ansible.builtin.include_tasks: report_db_push.yml
+  when:
+    - patch_report_db_enabled | bool
+    - patch_report_db_host | length > 0
+  tags: [report, report_db]
 
 # ---------------------------------------------------------------------------
 # ServiceNow - Close change request

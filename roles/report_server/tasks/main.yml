@@ -1,0 +1,24 @@
+---
+- name: Set up system user and directories
+  ansible.builtin.include_tasks: system_user.yml
+  tags: [report_server, setup]
+
+- name: Configure podman and pull images
+  ansible.builtin.include_tasks: podman_setup.yml
+  tags: [report_server, podman]
+
+- name: Deploy PostgreSQL container
+  ansible.builtin.include_tasks: postgres.yml
+  tags: [report_server, postgres]
+
+- name: Initialise database schema
+  ansible.builtin.include_tasks: db_schema.yml
+  tags: [report_server, postgres, schema]
+
+- name: Deploy Grafana container
+  ansible.builtin.include_tasks: grafana.yml
+  tags: [report_server, grafana]
+
+- name: Configure firewall
+  ansible.builtin.include_tasks: firewall.yml
+  tags: [report_server, firewall]
