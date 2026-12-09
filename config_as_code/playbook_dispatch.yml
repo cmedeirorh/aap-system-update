@@ -25,6 +25,7 @@
   hosts: localhost
   connection: local
   gather_facts: false
+  become: false
 
   vars:
     controller_validate_certs: true
