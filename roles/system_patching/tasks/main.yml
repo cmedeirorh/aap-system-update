@@ -34,9 +34,7 @@
 # ---------------------------------------------------------------------------
 - name: Take pre-patch snapshot
   ansible.builtin.include_tasks: snapshot.yml
-  when:
-    - patch_snapshot_enabled | bool
-    - patch_snapshot_provider != "none"
+  when: patch_snapshot_provider != "none"
   tags: [snapshot]
 
 # ---------------------------------------------------------------------------
@@ -138,7 +136,6 @@
       ansible.builtin.include_tasks: rollback.yml
       when:
         - patch_rollback_on_failure | bool
-        - patch_snapshot_enabled | bool
         - patch_snapshot_provider != "none"
 
     - name: Fail the play after rescue
@@ -177,7 +174,6 @@
 - name: Delete pre-patch snapshot after success
   ansible.builtin.include_tasks: snapshot_cleanup.yml
   when:
-    - patch_snapshot_enabled | bool
     - patch_snapshot_provider != "none"
     - patch_snapshot_cleanup_on_success | bool
   tags: [snapshot]

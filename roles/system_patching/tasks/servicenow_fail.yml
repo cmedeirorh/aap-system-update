@@ -2,6 +2,7 @@
 # Update CR with failure details
 
 - name: ServiceNow | Update CR work notes with failure details
+  no_log: true
   servicenow.itsm.change_request:
     instance:
       host: "{{ patch_servicenow_instance }}"
@@ -22,6 +23,7 @@
   ignore_errors: true
 
 - name: ServiceNow | Close CR as unsuccessful
+  no_log: true
   servicenow.itsm.change_request:
     instance:
       host: "{{ patch_servicenow_instance }}"

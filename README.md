@@ -134,8 +134,7 @@ All variables have defaults in `defaults/main.yml`. Override any of them in your
 
 | Variable | Default | Description |
 |----------|---------|-------------|
-| `patch_snapshot_enabled` | `false` | Take a pre-patch snapshot |
-| `patch_snapshot_provider` | `none` | `vmware` \| `aws` \| `azure` \| `none` |
+| `patch_snapshot_provider` | `none` | Enables snapshots when set to a provider: `vmware` \| `aws` \| `azure` \| `gcp` \| `ovirt` \| `aap` \| `none` |
 | `patch_rollback_on_failure` | `false` | Trigger rollback automatically on failure |
 | `patch_snapshot_cleanup_on_success` | `false` | Delete snapshot after successful patch |
 | `patch_vmware_hostname` | `""` | vCenter hostname |
@@ -366,7 +365,7 @@ extra_vars:
 
 ```yaml
 vars:
-  patch_snapshot_enabled: true
+
   patch_snapshot_provider: vmware
   patch_rollback_on_failure: true
   patch_snapshot_cleanup_on_success: false  # keep snapshot 24h post-patch
@@ -383,7 +382,7 @@ Requires the `community.vmware` collection (see `requirements.yml`).
 
 ```yaml
 vars:
-  patch_snapshot_enabled: true
+
   patch_snapshot_provider: aws
   patch_rollback_on_failure: false  # AWS AMI restore requires manual steps
 
@@ -397,7 +396,7 @@ Requires the `amazon.aws` collection. Note: AWS AMI-based rollback creates instr
 
 ```yaml
 vars:
-  patch_snapshot_enabled: true
+
   patch_snapshot_provider: azure
 
   patch_azure_resource_group: rg-production
@@ -555,7 +554,7 @@ ansible-playbook playbooks/patch_all_security.yml --skip-tags notify
     patch_servicenow_close_cr: true
 
     # VMware Snapshot + auto-rollback
-    patch_snapshot_enabled: true
+  
     patch_snapshot_provider: vmware
     patch_rollback_on_failure: true
     patch_snapshot_cleanup_on_success: false

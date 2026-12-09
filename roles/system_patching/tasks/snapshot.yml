@@ -27,6 +27,7 @@
     validate_certs: "{{ patch_vmware_validate_certs }}"
   register: _vmware_snapshot_result
   delegate_to: localhost
+  no_log: true
   when: patch_snapshot_provider == "vmware"
 
 - name: Snapshot | VMware - Store snapshot info
@@ -120,3 +121,119 @@
 - name: Snapshot | Display snapshot completion
   ansible.builtin.debug:
     msg: "Pre-patch snapshot completed. ID: {{ _patch_snapshot_id | default(_patch_snapper_pre_number | default('N/A')) }}"
+
+# =============================================================================
+# OVIRT / RHV SNAPSHOT (requires ovirt.ovirt collection)
+# =============================================================================
+
+- name: Snapshot | oVirt - Create VM snapshot
+  ovirt.ovirt.ovirt_snapshot:
+    auth:
+      hostname: "{{ patch_ovirt_hostname }}"
+      username: "{{ patch_ovirt_username }}"
+      password: "{{ patch_ovirt_password }}"
+      ca_file: "{{ patch_ovirt_cafile if patch_ovirt_cafile | length > 0 else omit }}"
+      insecure: "{{ not patch_ovirt_validate_certs }}"
+    vm_name: "{{ inventory_hostname }}"
+    description: "{{ patch_ovirt_snapshot_description }}"
+    state: present
+    wait: true
+  register: _ovirt_snapshot_result
+  delegate_to: localhost
+  no_log: true
+  when: patch_snapshot_provider == "ovirt"
+
+- name: Snapshot | oVirt - Store snapshot ID
+  ansible.builtin.set_fact:
+    _patch_snapshot_id: "{{ _ovirt_snapshot_result.snapshot.id | default('') }}"
+    _patch_ovirt_snapshot_id: "{{ _ovirt_snapshot_result.snapshot.id | default('') }}"
+  when: patch_snapshot_provider == "ovirt"
+
+# =============================================================================
+# GCP DISK SNAPSHOT (placeholder — requires google.cloud collection)
+# =============================================================================
+
+- name: Snapshot | GCP - Create persistent disk snapshot
+  ansible.builtin.debug:
+    msg: >
+      GCP snapshot support requires the google.cloud collection.
+      Uncomment and configure the google.cloud.gcp_compute_disk_snapshot task
+      in tasks/snapshot.yml after installing the collection.
+  when: patch_snapshot_provider == "gcp"
+
+# =============================================================================
+# AAP PLATFORM SNAPSHOT
+# Launches an AAP job template to create a provider-agnostic snapshot.
+# The job template is responsible for the actual snapshot mechanism.
+# =============================================================================
+
+- name: Snapshot | AAP - Look up snapshot job template ID
+  ansible.builtin.uri:
+    url: "{{ patch_aap_host }}/api/controller/v2/job_templates/?name={{ patch_aap_snapshot_job_template | urlencode }}"
+    method: GET
+    headers:
+      Authorization: "Bearer {{ patch_aap_token }}"
+      Content-Type: "application/json"
+    validate_certs: "{{ patch_aap_validate_certs }}"
+    status_code: [200]
+  register: _aap_snapshot_jt_lookup
+  delegate_to: localhost
+  no_log: true
+  when: patch_snapshot_provider == "aap"
+
+- name: Snapshot | AAP - Fail if snapshot job template not found
+  ansible.builtin.fail:
+    msg: "AAP job template '{{ patch_aap_snapshot_job_template }}' was not found on {{ patch_aap_host }}"
+  when:
+    - patch_snapshot_provider == "aap"
+    - (_aap_snapshot_jt_lookup.json.count | default(0)) | int == 0
+
+- name: Snapshot | AAP - Launch snapshot job template
+  ansible.builtin.uri:
+    url: "{{ patch_aap_host }}/api/controller/v2/job_templates/{{ _aap_snapshot_jt_lookup.json.results[0].id }}/launch/"
+    method: POST
+    headers:
+      Authorization: "Bearer {{ patch_aap_token }}"
+      Content-Type: "application/json"
+    body_format: json
+    body:
+      extra_vars: "{{ patch_aap_extra_vars | combine({'patch_target_host': inventory_hostname, 'patch_snapshot_name': 'pre-patch-' + inventory_hostname + '-' + ansible_date_time.date}) }}"
+      limit: "{{ inventory_hostname }}"
+    validate_certs: "{{ patch_aap_validate_certs }}"
+    status_code: [201]
+  register: _aap_snapshot_job_launch
+  delegate_to: localhost
+  no_log: true
+  when: patch_snapshot_provider == "aap"
+
+- name: Snapshot | AAP - Poll until snapshot job completes
+  ansible.builtin.uri:
+    url: "{{ patch_aap_host }}/api/controller/v2/jobs/{{ _aap_snapshot_job_launch.json.id }}/"
+    method: GET
+    headers:
+      Authorization: "Bearer {{ patch_aap_token }}"
+    validate_certs: "{{ patch_aap_validate_certs }}"
+    status_code: [200]
+  register: _aap_snapshot_job_status
+  delegate_to: localhost
+  no_log: true
+  until: _aap_snapshot_job_status.json.status in ['successful', 'failed', 'error', 'canceled']
+  retries: "{{ (patch_aap_job_timeout | int / 10) | int }}"
+  delay: 10
+  when: patch_snapshot_provider == "aap"
+
+- name: Snapshot | AAP - Store snapshot job info
+  ansible.builtin.set_fact:
+    _patch_snapshot_id: "{{ _aap_snapshot_job_launch.json.id | string }}"
+    _patch_aap_snapshot_name: "pre-patch-{{ inventory_hostname }}-{{ ansible_date_time.date }}"
+  when: patch_snapshot_provider == "aap"
+
+- name: Snapshot | AAP - Fail if snapshot job did not succeed
+  ansible.builtin.fail:
+    msg: >
+      AAP snapshot job {{ _aap_snapshot_job_launch.json.id }} ended with status
+      '{{ _aap_snapshot_job_status.json.status }}'. Pre-patch snapshot was not created.
+      Review the job output at: {{ patch_aap_host }}/#/jobs/{{ _aap_snapshot_job_launch.json.id }}/output
+  when:
+    - patch_snapshot_provider == "aap"
+    - _aap_snapshot_job_status.json.status != 'successful'

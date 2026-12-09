@@ -8,6 +8,7 @@
 # --- Check for existing Change Request ----------------------------------------
 
 - name: ServiceNow | Query for existing open change requests
+  no_log: true
   servicenow.itsm.change_request_info:
     instance:
       host: "{{ patch_servicenow_instance }}"
@@ -21,6 +22,7 @@
   when: patch_servicenow_cr_number | length == 0
 
 - name: ServiceNow | Use specified CR number
+  no_log: true
   servicenow.itsm.change_request_info:
     instance:
       host: "{{ patch_servicenow_instance }}"
@@ -78,6 +80,7 @@
 # --- Create Change Request if needed -----------------------------------------
 
 - name: ServiceNow | Create new change request
+  no_log: true
   servicenow.itsm.change_request:
     instance:
       host: "{{ patch_servicenow_instance }}"
@@ -137,6 +140,7 @@
 # --- Validate CR state if enforcement enabled --------------------------------
 
 - name: ServiceNow | Query CR state for enforcement check
+  no_log: true
   servicenow.itsm.change_request_info:
     instance:
       host: "{{ patch_servicenow_instance }}"

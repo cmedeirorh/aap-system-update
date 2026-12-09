@@ -38,8 +38,7 @@
     # Enforce that CR must be in scheduled/implement state before applying
     patch_servicenow_enforce_cr_state: false
 
-    # Snapshot before patching (VMware example)
-    patch_snapshot_enabled: false
+    # Snapshot before patching — set provider to enable (none = disabled)
     patch_snapshot_provider: none
 
     # Notify on completion

@@ -12,6 +12,7 @@
     state: absent
     validate_certs: "{{ patch_vmware_validate_certs }}"
   delegate_to: localhost
+  no_log: true
   when: patch_snapshot_provider == "vmware"
 
 - name: Snapshot Cleanup | AWS - Deregister pre-patch AMI
@@ -42,6 +43,94 @@
     - _patch_snapper_pre_number is defined
   changed_when: true
 
+- name: Snapshot Cleanup | oVirt - Delete pre-patch snapshot
+  ovirt.ovirt.ovirt_snapshot:
+    auth:
+      hostname: "{{ patch_ovirt_hostname }}"
+      username: "{{ patch_ovirt_username }}"
+      password: "{{ patch_ovirt_password }}"
+      ca_file: "{{ patch_ovirt_cafile if patch_ovirt_cafile | length > 0 else omit }}"
+      insecure: "{{ not patch_ovirt_validate_certs }}"
+    vm_name: "{{ inventory_hostname }}"
+    snapshot_id: "{{ _patch_ovirt_snapshot_id }}"
+    state: absent
+    wait: true
+  delegate_to: localhost
+  no_log: true
+  when:
+    - patch_snapshot_provider == "ovirt"
+    - _patch_ovirt_snapshot_id is defined
+    - _patch_ovirt_snapshot_id | length > 0
+
 - name: Snapshot Cleanup | Completed
   ansible.builtin.debug:
     msg: "Pre-patch snapshot cleanup completed for {{ inventory_hostname }}"
+
+# =============================================================================
+# AAP PLATFORM SNAPSHOT CLEANUP
+# =============================================================================
+
+- name: Snapshot Cleanup | AAP - Look up cleanup job template ID
+  ansible.builtin.uri:
+    url: "{{ patch_aap_host }}/api/controller/v2/job_templates/?name={{ patch_aap_cleanup_job_template | urlencode }}"
+    method: GET
+    headers:
+      Authorization: "Bearer {{ patch_aap_token }}"
+      Content-Type: "application/json"
+    validate_certs: "{{ patch_aap_validate_certs }}"
+    status_code: [200]
+  register: _aap_cleanup_jt_lookup
+  delegate_to: localhost
+  no_log: true
+  when: patch_snapshot_provider == "aap"
+
+- name: Snapshot Cleanup | AAP - Fail if cleanup job template not found
+  ansible.builtin.fail:
+    msg: "AAP cleanup job template '{{ patch_aap_cleanup_job_template }}' was not found on {{ patch_aap_host }}"
+  when:
+    - patch_snapshot_provider == "aap"
+    - (_aap_cleanup_jt_lookup.json.count | default(0)) | int == 0
+
+- name: Snapshot Cleanup | AAP - Launch cleanup job template
+  ansible.builtin.uri:
+    url: "{{ patch_aap_host }}/api/controller/v2/job_templates/{{ _aap_cleanup_jt_lookup.json.results[0].id }}/launch/"
+    method: POST
+    headers:
+      Authorization: "Bearer {{ patch_aap_token }}"
+      Content-Type: "application/json"
+    body_format: json
+    body:
+      extra_vars: "{{ patch_aap_extra_vars | combine({'patch_target_host': inventory_hostname, 'patch_snapshot_name': _patch_aap_snapshot_name | default('pre-patch-' + inventory_hostname)}) }}"
+      limit: "{{ inventory_hostname }}"
+    validate_certs: "{{ patch_aap_validate_certs }}"
+    status_code: [201]
+  register: _aap_cleanup_job_launch
+  delegate_to: localhost
+  no_log: true
+  when: patch_snapshot_provider == "aap"
+
+- name: Snapshot Cleanup | AAP - Poll until cleanup job completes
+  ansible.builtin.uri:
+    url: "{{ patch_aap_host }}/api/controller/v2/jobs/{{ _aap_cleanup_job_launch.json.id }}/"
+    method: GET
+    headers:
+      Authorization: "Bearer {{ patch_aap_token }}"
+    validate_certs: "{{ patch_aap_validate_certs }}"
+    status_code: [200]
+  register: _aap_cleanup_job_status
+  delegate_to: localhost
+  no_log: true
+  until: _aap_cleanup_job_status.json.status in ['successful', 'failed', 'error', 'canceled']
+  retries: "{{ (patch_aap_job_timeout | int / 10) | int }}"
+  delay: 10
+  when: patch_snapshot_provider == "aap"
+
+- name: Snapshot Cleanup | AAP - Warn if cleanup job did not succeed
+  ansible.builtin.debug:
+    msg: >
+      WARNING: AAP cleanup job {{ _aap_cleanup_job_launch.json.id }} ended with status
+      '{{ _aap_cleanup_job_status.json.status }}'. The pre-patch snapshot may not have been removed.
+      Review at: {{ patch_aap_host }}/#/jobs/{{ _aap_cleanup_job_launch.json.id }}/output
+  when:
+    - patch_snapshot_provider == "aap"
+    - _aap_cleanup_job_status.json.status != 'successful'

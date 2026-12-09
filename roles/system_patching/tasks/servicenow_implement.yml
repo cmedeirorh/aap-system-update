@@ -2,6 +2,7 @@
 # Move CR to 'implement' state before applying patches
 
 - name: ServiceNow | Transition CR to implement state
+  no_log: true
   servicenow.itsm.change_request:
     instance:
       host: "{{ patch_servicenow_instance }}"

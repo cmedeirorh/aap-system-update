@@ -41,12 +41,44 @@
 - name: Validate snapshot provider
   ansible.builtin.assert:
     that:
-      - patch_snapshot_provider in ['vmware', 'aws', 'azure', 'gcp', 'none']
-    fail_msg: "patch_snapshot_provider must be one of: vmware, aws, azure, gcp, none"
-  when: patch_snapshot_enabled | bool
+      - patch_snapshot_provider in ['vmware', 'aws', 'azure', 'gcp', 'ovirt', 'aap', 'none']
+    fail_msg: "patch_snapshot_provider must be one of: vmware, aws, azure, gcp, ovirt, aap, none"
 
 - name: Validate reboot_timeout is positive
   ansible.builtin.assert:
     that:
       - patch_reboot_timeout | int > 0
     fail_msg: "patch_reboot_timeout must be a positive integer"
+
+- name: Validate oVirt snapshot settings when provider is ovirt
+  ansible.builtin.assert:
+    that:
+      - patch_ovirt_hostname | length > 0
+      - patch_ovirt_username | length > 0
+      - patch_ovirt_password | length > 0
+    fail_msg: >
+      patch_ovirt_hostname, patch_ovirt_username, and patch_ovirt_password
+      must all be set when patch_snapshot_provider is 'ovirt'.
+  when: patch_snapshot_provider == "ovirt"
+
+- name: Validate AAP snapshot settings when provider is aap
+  ansible.builtin.assert:
+    that:
+      - patch_aap_host | length > 0
+      - patch_aap_token | length > 0
+      - patch_aap_snapshot_job_template | length > 0
+    fail_msg: >
+      patch_aap_host, patch_aap_token, and patch_aap_snapshot_job_template
+      must all be set when patch_snapshot_provider is 'aap'.
+  when: patch_snapshot_provider == "aap"
+
+- name: Validate AAP cleanup settings when provider is aap and cleanup enabled
+  ansible.builtin.assert:
+    that:
+      - patch_aap_cleanup_job_template | length > 0
+    fail_msg: >
+      patch_aap_cleanup_job_template must be set when patch_snapshot_provider is 'aap'
+      and patch_snapshot_cleanup_on_success is true.
+  when:
+    - patch_snapshot_provider == "aap"
+    - patch_snapshot_cleanup_on_success | bool

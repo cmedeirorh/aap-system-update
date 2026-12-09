@@ -120,10 +120,8 @@ patch_servicenow_cr_approved_states:
 # SNAPSHOT / ROLLBACK SETTINGS
 # =============================================================================
 
-# Take a snapshot before patching for rollback capability
-patch_snapshot_enabled: false
-
-# Snapshot provider: vmware | aws | azure | gcp | none
+# Snapshot provider — set to any value other than "none" to enable snapshots.
+# vmware | aws | azure | gcp | ovirt | aap | none (default: none = disabled)
 patch_snapshot_provider: none
 
 # VMware-specific snapshot settings
@@ -145,11 +143,31 @@ patch_azure_resource_group: ""
 patch_azure_vm_name: "{{ inventory_hostname }}"
 patch_azure_snapshot_name: "pre-patch-{{ inventory_hostname | replace('.', '-') }}-{{ ansible_date_time.date }}"
 
+# oVirt/RHV-specific snapshot settings
+patch_ovirt_hostname: ""
+patch_ovirt_username: ""
+patch_ovirt_password: ""
+patch_ovirt_cafile: ""             # Path to CA cert, or leave empty to disable validation
+patch_ovirt_validate_certs: true
+patch_ovirt_snapshot_description: "pre-patch-{{ inventory_hostname }}-{{ ansible_date_time.date }}"
+
 # Delete snapshot after successful patching
 patch_snapshot_cleanup_on_success: false
 
 # Automatically rollback on failure
 patch_rollback_on_failure: false
+
+# =============================================================================
+# AAP PLATFORM SNAPSHOT SETTINGS (when patch_snapshot_provider: aap)
+# =============================================================================
+
+patch_aap_host: ""                     # AAP controller URL e.g. https://aap.example.com
+patch_aap_token: ""                    # OAuth2 bearer token (use Ansible Vault)
+patch_aap_validate_certs: true         # Validate AAP controller SSL certificate
+patch_aap_snapshot_job_template: ""    # Name of the AAP job template that creates snapshots
+patch_aap_cleanup_job_template: ""     # Name of the AAP job template that removes snapshots
+patch_aap_extra_vars: {}               # Extra vars passed to both AAP job templates
+patch_aap_job_timeout: 600             # Seconds to wait for the AAP job to complete
 
 # =============================================================================
 # CVE LOOKUP SETTINGS
@@ -270,3 +288,13 @@ patch_webhook_url: ""
 patch_tags:
   environment: "{{ group_names | first | default('unknown') }}"
   initiated_by: "{{ lookup('env', 'USER') | default('ansible') }}"
+
+# =============================================================================
+# EVENT-DRIVEN ANSIBLE (EDA) INTEGRATION
+# =============================================================================
+
+# Set to true when this role is triggered by an EDA rulebook (e.g. on CVE
+# disclosure). Logged in the report and ServiceNow CR description so operators
+# can distinguish automated-reactive runs from scheduled maintenance runs.
+patch_eda_triggered: false
+patch_eda_event_source: ""    # Optional: name of the EDA rulebook / event source

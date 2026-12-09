@@ -32,6 +32,7 @@
       {% endif %}
 
 - name: ServiceNow | Move CR to review state
+  no_log: true
   servicenow.itsm.change_request:
     instance:
       host: "{{ patch_servicenow_instance }}"
@@ -50,6 +51,7 @@
   until: _sn_review_result is not failed
 
 - name: ServiceNow | Close CR as successful
+  no_log: true
   servicenow.itsm.change_request:
     instance:
       host: "{{ patch_servicenow_instance }}"

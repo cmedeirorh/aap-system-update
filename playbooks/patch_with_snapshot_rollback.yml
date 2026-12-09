@@ -13,8 +13,7 @@
     patch_allow_reboot: true
     patch_generate_report: true
 
-    # VMware Snapshot
-    patch_snapshot_enabled: true
+    # VMware Snapshot — set provider to enable; "none" disables snapshots
     patch_snapshot_provider: vmware
     patch_snapshot_cleanup_on_success: false  # Keep snapshot for 24h after success
 
