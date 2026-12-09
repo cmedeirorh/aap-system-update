@@ -10,7 +10,7 @@ controller_workflows:
       across all platforms with CVE scanning and centralised reporting.
       A failure in patching records the failed status in the report database
       but does not prevent the report database push.
-    organization: Default
+    organization: "{{ aap_organization }}"
     inventory: "System Update | Managed Hosts"
     ask_limit_on_launch: true
     survey_enabled: true
@@ -108,7 +108,7 @@ controller_workflows:
       opens a CR, patches all Linux servers, and closes the CR on success or updates
       it with failure details. Requires the ServiceNow credential attached to the
       'System Update | ServiceNow Patching' job template.
-    organization: Default
+    organization: "{{ aap_organization }}"
     inventory: "System Update | Managed Hosts"
     ask_limit_on_launch: true
     survey_enabled: true

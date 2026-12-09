@@ -9,6 +9,9 @@
 #     -e controller_password=secret \
 #     -e controller_validate_certs=true
 #
+# Override the target organization (default: Default):
+#   -e aap_organization="My Org"
+#
 # Or source credentials from environment variables:
 #   export CONTROLLER_HOST=https://aap.example.com
 #   export CONTROLLER_USERNAME=admin
@@ -22,6 +25,7 @@
 
   vars:
     controller_validate_certs: true
+    aap_organization: Default
 
   pre_tasks:
     - name: Load all CaC resource files

@@ -6,7 +6,7 @@ controller_inventories:
       project repository (inventories/hosts.yml). Groups include rhel_servers,
       ubuntu_servers, debian_servers, suse_servers, amazon_linux_servers,
       raspberry_pi, windows_servers, and report_servers.
-    organization: Default
+    organization: "{{ aap_organization }}"
     variables:
       ansible_python_interpreter: /usr/bin/python3
 
@@ -14,7 +14,7 @@ controller_inventory_sources:
   - name: "System Update | SCM Inventory"
     description: "Inventory sourced from inventories/hosts.yml in the project repository"
     inventory: "System Update | Managed Hosts"
-    organization: Default
+    organization: "{{ aap_organization }}"
     source: scm
     source_project: "System Update | Automation"
     source_path: inventories/hosts.yml
