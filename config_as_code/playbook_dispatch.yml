@@ -42,28 +42,6 @@
           - yaml
 
   tasks:
-    # Inventories must be created before job templates that reference them,
-    # because dispatch does not guarantee ordering across resource types.
-    - name: Configure organizations
-      ansible.builtin.include_role:
-        name: infra.aap_configuration.organizations
-
-    - name: Configure credential types
-      ansible.builtin.include_role:
-        name: infra.aap_configuration.credential_types
-
-    - name: Configure projects
-      ansible.builtin.include_role:
-        name: infra.aap_configuration.projects
-
-    - name: Configure inventories
-      ansible.builtin.include_role:
-        name: infra.aap_configuration.inventories
-
-    - name: Configure inventory sources
-      ansible.builtin.include_role:
-        name: infra.aap_configuration.inventory_sources
-
-    - name: Dispatch remaining objects (templates, workflows, notifications)
+    - name: Apply AAP Configuration
       ansible.builtin.include_role:
         name: infra.aap_configuration.dispatch
