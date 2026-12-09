@@ -2,32 +2,45 @@
 # AAP Configuration as Code — dispatch playbook
 # Loads all resource files in this directory and applies them to AAP 2.6+
 #
-# Usage:
-#   ansible-playbook config_as_code/playbook_dispatch.yml \
-#     -e controller_hostname=https://aap.example.com \
-#     -e controller_username=admin \
-#     -e controller_password=secret \
-#     -e controller_validate_certs=true
+# Can be run two ways:
+#
+# 1. From your local machine (recommended for initial bootstrap):
+#      ansible-galaxy collection install -r collections/requirements.yml
+#      ansible-playbook config_as_code/playbook_dispatch.yml \
+#        -e controller_hostname=https://aap.example.com \
+#        -e controller_username=admin \
+#        -e controller_password=secret \
+#        -e controller_validate_certs=true
+#
+# 2. As an AAP job template (requires infra.aap_configuration in the EE,
+#    or AAP 2.5+ with "Install collections on project update" enabled):
+#      Playbook: config_as_code/playbook_dispatch.yml
+#      Inventory: localhost
+#      Connection: local
+#      Extra vars: controller_hostname, controller_username, controller_password
 #
 # Override the target organization (default: Default):
 #   -e aap_organization="My Org"
-#
-# Or source credentials from environment variables:
-#   export CONTROLLER_HOST=https://aap.example.com
-#   export CONTROLLER_USERNAME=admin
-#   export CONTROLLER_PASSWORD=secret
-#   ansible-playbook config_as_code/playbook_dispatch.yml
 
 - name: Apply AAP Configuration as Code
   hosts: localhost
   connection: local
   gather_facts: false
 
+  collections:
+    - infra.aap_configuration
+
   vars:
     controller_validate_certs: true
     aap_organization: Default
 
   pre_tasks:
+    - name: Ensure infra.aap_configuration is installed
+      ansible.builtin.command:
+        cmd: ansible-galaxy collection install "infra.aap_configuration>=2.9.0" --collections-path /runner/requirements_collections
+      changed_when: false
+      failed_when: false
+
     - name: Load all CaC resource files
       ansible.builtin.include_vars:
         dir: "{{ playbook_dir }}"

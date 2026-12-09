@@ -24,7 +24,6 @@ collections:
 
   - name: infra.aap_configuration
     version: ">=2.9.0"
-    source: https://cloud.redhat.com/api/automation-hub/
 
   # Optional: required only for VMware snapshots
   # - name: community.vmware

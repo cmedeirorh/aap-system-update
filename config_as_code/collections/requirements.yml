@@ -1,0 +1,6 @@
+---
+# Collections required by the CaC dispatch playbook.
+# AAP installs these during project sync before the job runs.
+collections:
+  - name: infra.aap_configuration
+    version: ">=2.9.0"
