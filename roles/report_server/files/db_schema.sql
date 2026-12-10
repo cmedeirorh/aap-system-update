@@ -80,6 +80,16 @@ CREATE TABLE IF NOT EXISTS available_update_cves (
 -- Errata column (added after initial schema; idempotent)
 ALTER TABLE available_update_cves ADD COLUMN IF NOT EXISTS errata_id TEXT;
 
+-- Extended host facts (added after initial schema; idempotent)
+ALTER TABLE patch_hosts ADD COLUMN IF NOT EXISTS fqdn TEXT;
+ALTER TABLE patch_hosts ADD COLUMN IF NOT EXISTS cpu_count INTEGER;
+ALTER TABLE patch_hosts ADD COLUMN IF NOT EXISTS mem_total_mb INTEGER;
+ALTER TABLE patch_hosts ADD COLUMN IF NOT EXISTS kernel TEXT;
+ALTER TABLE patch_hosts ADD COLUMN IF NOT EXISTS virtualization_type TEXT;
+ALTER TABLE patch_hosts ADD COLUMN IF NOT EXISTS product_name TEXT;
+ALTER TABLE patch_hosts ADD COLUMN IF NOT EXISTS system_vendor TEXT;
+ALTER TABLE patch_hosts ADD COLUMN IF NOT EXISTS selinux_mode TEXT;
+
 -- Indexes
 CREATE INDEX IF NOT EXISTS idx_patch_runs_host        ON patch_runs(host_id);
 CREATE INDEX IF NOT EXISTS idx_patch_runs_started     ON patch_runs(started_at DESC);

@@ -394,10 +394,48 @@
       "fieldConfig": {
         "defaults": {
           "custom": {
-            "align": "left"
+            "align": "left",
+            "displayMode": "auto",
+            "width": 60
           }
         },
-        "overrides": []
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byIndex",
+              "options": 0
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 72
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "text"
+                }
+              },
+              {
+                "id": "custom.displayMode",
+                "value": "color-text"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byIndex",
+              "options": 1
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 180
+              }
+            ]
+          }
+        ]
       },
       "gridPos": {
         "h": 4,
@@ -407,18 +445,11 @@
       },
       "id": 7,
       "options": {
-        "colorMode": "none",
-        "graphMode": "none",
-        "justifyMode": "center",
-        "orientation": "auto",
-        "reduceOptions": {
-          "calcs": [
-            "lastNotNull"
-          ],
-          "fields": "",
-          "values": false
+        "footer": {
+          "enablePagination": false
         },
-        "textMode": "auto"
+        "showHeader": false,
+        "cellHeight": "sm"
       },
       "targets": [
         {
@@ -428,12 +459,12 @@
           },
           "format": "table",
           "rawQuery": true,
-          "rawSql": "SELECT\n  ph.distribution || ' ' || ph.distribution_version AS \"OS\",\n  ph.ip_address AS \"IP\"\nFROM patch_hosts ph\nWHERE ph.hostname = '$hostname'\nLIMIT 1",
+          "rawSql": "SELECT unnest(ARRAY[\n  'OS', 'Version', 'Kernel', 'Arch',\n  'CPU', 'RAM', 'Virt', 'Vendor',\n  'IP', 'FQDN', 'SELinux'\n]) AS \"Field\",\nunnest(ARRAY[\n  os_family, distribution || ' ' || distribution_version, kernel, architecture,\n  COALESCE(cpu_count::text, '?') || ' vCPU',\n  COALESCE(ROUND(mem_total_mb / 1024.0)::text, '?') || ' GB',\n  COALESCE(NULLIF(virtualization_type,''), 'bare metal'),\n  COALESCE(NULLIF(system_vendor,''), NULLIF(product_name,''), '\u2014'),\n  ip_address, fqdn,\n  COALESCE(NULLIF(selinux_mode,''), 'disabled')\n]) AS \"Value\"\nFROM patch_hosts WHERE hostname = '$hostname' LIMIT 1",
           "refId": "A"
         }
       ],
       "title": "Host Info",
-      "type": "stat"
+      "type": "table"
     },
     {
       "collapsed": false,

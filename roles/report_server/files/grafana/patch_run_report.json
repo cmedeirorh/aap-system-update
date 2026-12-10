@@ -566,6 +566,42 @@
                 ]
               }
             ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "os"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 180
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "hw"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 150
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "ip_address"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 130
+              }
+            ]
           }
         ]
       },
@@ -590,7 +626,7 @@
           },
           "format": "table",
           "rawQuery": true,
-          "rawSql": "SELECT\n  ph.hostname,\n  pr.status,\n  pr.packages_updated_count AS packages_updated,\n  CASE WHEN pr.rebooted THEN 'Yes' ELSE 'No' END AS rebooted,\n  pr.kernel_before,\n  pr.kernel_after,\n  CASE WHEN pr.kernel_before IS DISTINCT FROM pr.kernel_after THEN 'Yes' ELSE 'No' END AS kernel_updated,\n  TO_CHAR(pr.started_at, 'HH24:MI:SS') AS started_at,\n  TO_CHAR(pr.completed_at, 'HH24:MI:SS') AS completed_at,\n  ROUND(EXTRACT(EPOCH FROM (pr.completed_at - pr.started_at)) / 60.0, 1) AS duration_min,\n  pr.servicenow_cr,\n  pr.initiated_by\nFROM patch_runs pr\nJOIN patch_hosts ph ON pr.host_id = ph.id\nWHERE pr.run_uuid = '$run_uuid'\nORDER BY ph.hostname",
+          "rawSql": "SELECT\n  ph.hostname,\n  ph.distribution || ' ' || ph.distribution_version AS os,\n  COALESCE(ph.cpu_count::text, '?') || ' vCPU / ' || COALESCE(ROUND(ph.mem_total_mb/1024.0)::text,'?') || ' GB' AS hw,\n  ph.ip_address,\n  pr.status,\n  pr.packages_updated_count AS packages_updated,\n  CASE WHEN pr.rebooted THEN 'Yes' ELSE 'No' END AS rebooted,\n  pr.kernel_before,\n  pr.kernel_after,\n  CASE WHEN pr.kernel_before IS DISTINCT FROM pr.kernel_after THEN 'Yes' ELSE 'No' END AS kernel_updated,\n  TO_CHAR(pr.started_at, 'HH24:MI:SS') AS started_at,\n  TO_CHAR(pr.completed_at, 'HH24:MI:SS') AS completed_at,\n  ROUND(EXTRACT(EPOCH FROM (pr.completed_at - pr.started_at)) / 60.0, 1) AS duration_min,\n  pr.servicenow_cr,\n  pr.initiated_by\nFROM patch_runs pr\nJOIN patch_hosts ph ON pr.host_id = ph.id\nWHERE pr.run_uuid = '$run_uuid'\nORDER BY ph.hostname",
           "refId": "A"
         }
       ],

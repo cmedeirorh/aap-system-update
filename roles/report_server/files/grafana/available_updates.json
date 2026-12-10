@@ -447,6 +447,78 @@
                 }
               }
             ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "os"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 180
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "arch"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 80
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "cpu"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 80
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "ram"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 70
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "virt"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 100
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "kernel"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 220
+              }
+            ]
           }
         ]
       },
@@ -477,7 +549,7 @@
           },
           "format": "table",
           "rawQuery": true,
-          "rawSql": "WITH latest_au AS (\n  SELECT host_id, MAX(scanned_at) AS latest_scan FROM available_updates GROUP BY host_id\n),\nlatest_cve AS (\n  SELECT host_id, MAX(scanned_at) AS latest_scan FROM available_update_cves GROUP BY host_id\n)\nSELECT\n  ph.hostname,\n  ph.distribution || ' ' || ph.distribution_version AS os,\n  COALESCE(COUNT(DISTINCT au.id), 0) AS pending_packages,\n  COALESCE(COUNT(DISTINCT CASE WHEN c.severity = 'Critical'  THEN c.cve_id END), 0) AS critical_cves,\n  COALESCE(COUNT(DISTINCT CASE WHEN c.severity = 'Important' THEN c.cve_id END), 0) AS important_cves,\n  COALESCE(COUNT(DISTINCT CASE WHEN c.severity = 'Moderate'  THEN c.cve_id END), 0) AS moderate_cves,\n  COALESCE(COUNT(DISTINCT CASE WHEN c.severity NOT IN ('Critical','Important','Moderate') AND c.cve_id IS NOT NULL THEN c.cve_id END), 0) AS other_cves,\n  GREATEST(lau.latest_scan, lc.latest_scan) AS last_scan\nFROM patch_hosts ph\nLEFT JOIN latest_au lau ON ph.id = lau.host_id\nLEFT JOIN available_updates au ON ph.id = au.host_id AND au.scanned_at = lau.latest_scan\nLEFT JOIN latest_cve lc ON ph.id = lc.host_id\nLEFT JOIN available_update_cves c ON ph.id = c.host_id AND c.scanned_at = lc.latest_scan\nGROUP BY ph.hostname, ph.distribution, ph.distribution_version, lau.latest_scan, lc.latest_scan\nORDER BY critical_cves DESC, important_cves DESC, ph.hostname",
+          "rawSql": "WITH latest_scans AS (\n  SELECT host_id, MAX(scanned_at) AS latest_scan\n  FROM available_updates GROUP BY host_id\n),\nseverity_counts AS (\n  SELECT auc.host_id,\n    COUNT(CASE WHEN auc.severity = 'Critical'  THEN 1 END) AS critical,\n    COUNT(CASE WHEN auc.severity = 'Important' THEN 1 END) AS important,\n    COUNT(CASE WHEN auc.severity = 'Moderate'  THEN 1 END) AS moderate,\n    COUNT(CASE WHEN auc.severity = 'Low'       THEN 1 END) AS low,\n    COUNT(*) AS total_cves\n  FROM available_update_cves auc\n  GROUP BY auc.host_id\n)\nSELECT\n  ph.hostname,\n  ph.distribution || ' ' || ph.distribution_version AS os,\n  ph.architecture AS arch,\n  COALESCE(ph.cpu_count::text, '?') || ' vCPU' AS cpu,\n  COALESCE(ROUND(ph.mem_total_mb / 1024.0)::text, '?') || ' GB' AS ram,\n  COALESCE(NULLIF(ph.virtualization_type,''), 'bare metal') AS virt,\n  ph.kernel,\n  COUNT(au.id) AS pending_packages,\n  COALESCE(sc.critical, 0)  AS critical,\n  COALESCE(sc.important, 0) AS important,\n  COALESCE(sc.moderate, 0)  AS moderate,\n  COALESCE(sc.low, 0)       AS low,\n  COALESCE(sc.total_cves, 0) AS total_cves\nFROM patch_hosts ph\nJOIN latest_scans ls ON ph.id = ls.host_id\nJOIN available_updates au ON au.host_id = ph.id AND au.scanned_at = ls.latest_scan\nLEFT JOIN severity_counts sc ON sc.host_id = ph.id\nGROUP BY ph.id, ph.hostname, ph.distribution, ph.distribution_version,\n  ph.architecture, ph.cpu_count, ph.mem_total_mb, ph.virtualization_type,\n  ph.kernel, sc.critical, sc.important, sc.moderate, sc.low, sc.total_cves\nORDER BY sc.critical DESC NULLS LAST, sc.important DESC NULLS LAST, ph.hostname",
           "refId": "A"
         }
       ],
