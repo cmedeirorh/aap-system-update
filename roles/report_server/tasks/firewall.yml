@@ -1,9 +1,16 @@
 ---
-- name: Firewall | Ensure firewalld is installed and running
+- name: Firewall | Check if firewalld is available
+  ansible.builtin.shell: systemctl list-unit-files firewalld.service --no-legend | grep -c firewalld
+  register: _firewalld_exists
+  changed_when: false
+  failed_when: false
+
+- name: Firewall | Ensure firewalld is running
   ansible.builtin.systemd:
     name: firewalld
     state: started
     enabled: true
+  when: _firewalld_exists.stdout | int > 0
 
 - name: Firewall | Open Grafana port
   ansible.posix.firewalld:
@@ -11,7 +18,9 @@
     permanent: true
     state: enabled
     immediate: true
-  when: report_grafana_public | bool
+  when:
+    - _firewalld_exists.stdout | int > 0
+    - report_grafana_public | bool
 
 - name: Firewall | Allow PostgreSQL from AAP controller sources
   ansible.posix.firewalld:
@@ -20,4 +29,6 @@
     state: enabled
     immediate: true
   loop: "{{ report_allowed_db_sources }}"
-  when: report_allowed_db_sources | length > 0
+  when:
+    - _firewalld_exists.stdout | int > 0
+    - report_allowed_db_sources | length > 0
