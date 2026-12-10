@@ -30,7 +30,7 @@
 
   vars:
     controller_validate_certs: true
-    aap_organization: Default
+    aap_organization: "Ansible Product Demos (APD)"
 
   environment:
     CONTROLLER_HOST: "{{ controller_hostname | default(lookup('env', 'CONTROLLER_HOST')) }}"
