@@ -23,7 +23,7 @@
     - name: DB Push | Write patch report SQL to report server
       ansible.builtin.template:
         src: patch_report_insert.sql.j2
-        dest: "/tmp/patch_insert_{{ patch_run_uuid }}.sql"
+        dest: "/tmp/patch_insert_{{ patch_run_uuid }}_{{ inventory_hostname }}.sql"
         mode: "0644"
       become: false
       delegate_to: "{{ patch_report_db_host }}"
@@ -34,7 +34,7 @@
         cmd: >
           podman exec -u postgres -i reporting-postgres
           psql -U postgres -d {{ patch_report_db_name }} -v ON_ERROR_STOP=1
-          < /tmp/patch_insert_{{ patch_run_uuid }}.sql
+          < /tmp/patch_insert_{{ patch_run_uuid }}_{{ inventory_hostname }}.sql
       become: true
       become_user: "{{ patch_report_db_podman_user }}"
       environment:
@@ -45,7 +45,7 @@
 
     - name: DB Push | Remove SQL temp file
       ansible.builtin.file:
-        path: "/tmp/patch_insert_{{ patch_run_uuid }}.sql"
+        path: "/tmp/patch_insert_{{ patch_run_uuid }}_{{ inventory_hostname }}.sql"
         state: absent
       become: false
       delegate_to: "{{ patch_report_db_host }}"
@@ -53,7 +53,7 @@
   rescue:
     - name: DB Push | Remove SQL temp file (cleanup on failure)
       ansible.builtin.file:
-        path: "/tmp/patch_insert_{{ patch_run_uuid }}.sql"
+        path: "/tmp/patch_insert_{{ patch_run_uuid }}_{{ inventory_hostname }}.sql"
         state: absent
       become: false
       delegate_to: "{{ patch_report_db_host }}"

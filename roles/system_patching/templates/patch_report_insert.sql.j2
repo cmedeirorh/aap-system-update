@@ -1,6 +1,16 @@
 -- Patch report insert
 -- Host: {{ inventory_hostname }} | Run UUID: {{ patch_run_uuid }}
 
+-- Ensure extended host fact columns exist (idempotent; safe to run before Setup Report Server)
+ALTER TABLE patch_hosts ADD COLUMN IF NOT EXISTS fqdn TEXT;
+ALTER TABLE patch_hosts ADD COLUMN IF NOT EXISTS cpu_count INTEGER;
+ALTER TABLE patch_hosts ADD COLUMN IF NOT EXISTS mem_total_mb INTEGER;
+ALTER TABLE patch_hosts ADD COLUMN IF NOT EXISTS kernel TEXT;
+ALTER TABLE patch_hosts ADD COLUMN IF NOT EXISTS virtualization_type TEXT;
+ALTER TABLE patch_hosts ADD COLUMN IF NOT EXISTS product_name TEXT;
+ALTER TABLE patch_hosts ADD COLUMN IF NOT EXISTS system_vendor TEXT;
+ALTER TABLE patch_hosts ADD COLUMN IF NOT EXISTS selinux_mode TEXT;
+
 DO $$
 DECLARE
   v_host_id INTEGER;
