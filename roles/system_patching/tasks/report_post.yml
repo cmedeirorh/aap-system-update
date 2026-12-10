@@ -55,6 +55,23 @@
     - _patch_post_packages is defined
   tags: [report]
 
+- name: Report | Build package version map (before / after)
+  ansible.builtin.set_fact:
+    _patch_package_versions: >-
+      {%- set result = {} -%}
+      {%- set pre = _patch_pre_packages | default({}) -%}
+      {%- set post = _patch_post_packages | default({}) -%}
+      {%- for pkg in _patch_updated_packages | default([]) -%}
+        {%- set pre_e = pre.get(pkg, [{}]) | first -%}
+        {%- set post_e = post.get(pkg, [{}]) | first -%}
+        {%- set pre_v = pre_e.get('version','') ~ ('-' ~ pre_e.get('release','') if pre_e.get('release','') else '') -%}
+        {%- set post_v = post_e.get('version','') ~ ('-' ~ post_e.get('release','') if post_e.get('release','') else '') -%}
+        {%- if result.update({pkg: {'before': pre_v, 'after': post_v}}) -%}{%- endif -%}
+      {%- endfor -%}
+      {{ result }}
+  when: _patch_updated_packages is defined
+  tags: [report]
+
 # --- Build post-patch report data bundle -------------------------------------
 
 - name: Report | Store post-patch data bundle

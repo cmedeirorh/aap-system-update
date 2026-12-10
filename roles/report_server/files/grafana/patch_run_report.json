@@ -735,7 +735,7 @@
           },
           "format": "table",
           "rawQuery": true,
-          "rawSql": "SELECT\n  ph.hostname,\n  pp.package_name,\n  COALESCE(pp.version_before, 'n/a') AS version_before,\n  COALESCE(pp.version_after, 'n/a') AS version_after\nFROM patch_packages pp\nJOIN patch_runs pr ON pp.run_id = pr.id\nJOIN patch_hosts ph ON pr.host_id = ph.id\nWHERE pr.run_uuid = '$run_uuid'\nORDER BY ph.hostname, pp.package_name",
+          "rawSql": "SELECT\n  ph.hostname,\n  pp.package_name,\n  pp.version_before,\n  pp.version_after\nFROM patch_packages pp\nJOIN patch_runs pr ON pp.run_id = pr.id\nJOIN patch_hosts ph ON pr.host_id = ph.id\nWHERE pr.run_uuid = '$run_uuid'\nORDER BY ph.hostname, pp.package_name",
           "refId": "A"
         }
       ],

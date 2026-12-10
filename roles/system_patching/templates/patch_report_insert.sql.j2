@@ -80,8 +80,12 @@ BEGIN
 {% if _patch_updated_packages | default([]) | length > 0 %}
   -- Updated packages
 {% for pkg in _patch_updated_packages | default([]) %}
-  INSERT INTO patch_packages (run_id, package_name)
-    VALUES (v_run_id, '{{ pkg | replace("'", "''") }}');
+{% set _v = (_patch_package_versions | default({})).get(pkg, {}) %}
+  INSERT INTO patch_packages (run_id, package_name, version_before, version_after)
+    VALUES (v_run_id,
+            '{{ pkg | replace("'", "''") }}',
+            {{ ("'" + _v.before | replace("'", "''") + "'") if _v.get('before','') else 'NULL' }},
+            {{ ("'" + _v.after | replace("'", "''") + "'") if _v.get('after','') else 'NULL' }});
 {% endfor %}
 {% endif %}
 
