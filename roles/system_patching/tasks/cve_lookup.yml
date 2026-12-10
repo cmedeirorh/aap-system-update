@@ -4,6 +4,11 @@
 # Supports: RHEL (Red Hat Security API), Ubuntu (USN), SUSE (OVAL), Windows (MSRC)
 # =============================================================================
 
+- name: CVE | Normalize patch_cve_ids to list (surveys send a string)
+  ansible.builtin.set_fact:
+    patch_cve_ids: "{{ patch_cve_ids.split(',') | map('trim') | reject('equalto', '') | list }}"
+  when: patch_cve_ids is string
+
 - name: CVE | Ensure cache directory exists
   ansible.builtin.file:
     path: "{{ patch_cve_cache_dir }}"

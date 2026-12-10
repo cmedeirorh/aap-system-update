@@ -21,6 +21,12 @@
     patch_run_uuid: "{{ ansible_date_time.iso8601_micro | to_uuid }}"
   tags: [always]
 
+- name: Normalize patch_cve_ids to list (AAP surveys deliver a string)
+  ansible.builtin.set_fact:
+    patch_cve_ids: "{{ patch_cve_ids.split(',') | map('trim') | reject('equalto', '') | list }}"
+  when: patch_cve_ids is string
+  tags: [always]
+
 - name: Check maintenance window
   ansible.builtin.include_tasks: maintenance_window.yml
   when: patch_enforce_maintenance_window | bool
