@@ -23,7 +23,6 @@ galaxy_info:
 
 collections:
   - containers.podman
-  - community.postgresql
   - ansible.posix
 
 dependencies: []

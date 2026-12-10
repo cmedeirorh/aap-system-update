@@ -1,59 +1,86 @@
 ---
+# All tasks run on the report server directly (no delegate_to).
+# SQL is executed inside the PostgreSQL container via podman exec.
+# Requires become_user: "{{ report_system_user }}" for rootless podman access.
+
 - name: DB Schema | Copy schema SQL to report node
   ansible.builtin.copy:
     src: db_schema.sql
     dest: /tmp/patchdb_schema.sql
-    mode: "0600"
+    mode: "0644"
 
-- name: DB Schema | Create application database
-  community.postgresql.postgresql_db:
-    name: "{{ report_db_name }}"
-    state: present
-    login_host: 127.0.0.1
-    login_port: "{{ report_db_port }}"
-    login_user: postgres
-    login_password: "{{ report_db_password }}"
-  no_log: true
+- name: DB Schema | Get reporting user UID
+  ansible.builtin.command:
+    cmd: "id -u {{ report_system_user }}"
+  register: _report_system_uid
+  changed_when: false
 
-- name: DB Schema | Create application user
-  community.postgresql.postgresql_user:
-    name: "{{ report_db_user }}"
-    password: "{{ report_db_password }}"
-    login_host: 127.0.0.1
-    login_port: "{{ report_db_port }}"
-    login_user: postgres
-    login_password: "{{ report_db_password }}"
-    state: present
+- name: DB Schema | Create application database (idempotent)
+  ansible.builtin.shell:
+    cmd: >
+      podman exec -u postgres reporting-postgres
+      psql -U postgres -tc
+      "SELECT 1 FROM pg_database WHERE datname='{{ report_db_name }}'" |
+      grep -q 1 ||
+      podman exec -u postgres reporting-postgres
+      psql -U postgres -c "CREATE DATABASE {{ report_db_name }}"
+  become: true
+  become_user: "{{ report_system_user }}"
+  environment:
+    XDG_RUNTIME_DIR: "/run/user/{{ _report_system_uid.stdout | trim }}"
+  changed_when: false
+
+- name: DB Schema | Create application user (idempotent)
+  ansible.builtin.shell:
+    cmd: |
+      podman exec -u postgres reporting-postgres psql -U postgres -c \
+        "DO \$\$
+         BEGIN
+           IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = '{{ report_db_user }}') THEN
+             CREATE USER {{ report_db_user }} WITH PASSWORD '{{ report_db_password | replace("'", "''") }}';
+           ELSE
+             ALTER USER {{ report_db_user }} WITH PASSWORD '{{ report_db_password | replace("'", "''") }}';
+           END IF;
+         END \$\$;"
+  become: true
+  become_user: "{{ report_system_user }}"
+  environment:
+    XDG_RUNTIME_DIR: "/run/user/{{ _report_system_uid.stdout | trim }}"
   no_log: true
+  changed_when: false
 
 - name: DB Schema | Grant database privileges to app user
-  community.postgresql.postgresql_query:
-    login_db: postgres
-    login_host: 127.0.0.1
-    login_port: "{{ report_db_port }}"
-    login_user: postgres
-    login_password: "{{ report_db_password }}"
-    query: "GRANT ALL PRIVILEGES ON DATABASE {{ report_db_name }} TO {{ report_db_user }}"
-  no_log: true
+  ansible.builtin.shell:
+    cmd: >
+      podman exec -u postgres reporting-postgres
+      psql -U postgres -c
+      "GRANT ALL PRIVILEGES ON DATABASE {{ report_db_name }} TO {{ report_db_user }}"
+  become: true
+  become_user: "{{ report_system_user }}"
+  environment:
+    XDG_RUNTIME_DIR: "/run/user/{{ _report_system_uid.stdout | trim }}"
+  changed_when: false
 
 - name: DB Schema | Apply schema as superuser (idempotent — IF NOT EXISTS throughout)
-  community.postgresql.postgresql_script:
-    login_db: "{{ report_db_name }}"
-    path: /tmp/patchdb_schema.sql
-    login_host: 127.0.0.1
-    login_port: "{{ report_db_port }}"
-    login_user: postgres
-    login_password: "{{ report_db_password }}"
-  no_log: true
+  ansible.builtin.shell:
+    cmd: >
+      podman exec -u postgres -i reporting-postgres
+      psql -U postgres -d {{ report_db_name }} -v ON_ERROR_STOP=1
+      < /tmp/patchdb_schema.sql
+  become: true
+  become_user: "{{ report_system_user }}"
+  environment:
+    XDG_RUNTIME_DIR: "/run/user/{{ _report_system_uid.stdout | trim }}"
+  changed_when: false
 
 - name: DB Schema | Grant table and sequence privileges to app user
-  community.postgresql.postgresql_query:
-    login_db: "{{ report_db_name }}"
-    login_host: 127.0.0.1
-    login_port: "{{ report_db_port }}"
-    login_user: postgres
-    login_password: "{{ report_db_password }}"
-    query: |
-      GRANT ALL PRIVILEGES ON ALL TABLES IN SCHEMA public TO {{ report_db_user }};
-      GRANT ALL PRIVILEGES ON ALL SEQUENCES IN SCHEMA public TO {{ report_db_user }};
-  no_log: true
+  ansible.builtin.shell:
+    cmd: |
+      podman exec -u postgres reporting-postgres psql -U postgres -d {{ report_db_name }} -c \
+        "GRANT ALL PRIVILEGES ON ALL TABLES IN SCHEMA public TO {{ report_db_user }};
+         GRANT ALL PRIVILEGES ON ALL SEQUENCES IN SCHEMA public TO {{ report_db_user }};"
+  become: true
+  become_user: "{{ report_system_user }}"
+  environment:
+    XDG_RUNTIME_DIR: "/run/user/{{ _report_system_uid.stdout | trim }}"
+  changed_when: false

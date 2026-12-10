@@ -1,0 +1,108 @@
+-- Patch report insert
+-- Host: {{ inventory_hostname }} | Run UUID: {{ patch_run_uuid }}
+
+DO $$
+DECLARE
+  v_host_id INTEGER;
+  v_run_id  INTEGER;
+BEGIN
+
+  -- Upsert host record
+  INSERT INTO patch_hosts
+    (hostname, os_family, distribution, distribution_version,
+     architecture, ip_address, last_seen)
+  VALUES
+    ('{{ inventory_hostname | replace("'", "''") }}',
+     '{{ ansible_os_family | replace("'", "''") }}',
+     '{{ ansible_distribution | replace("'", "''") }}',
+     '{{ ansible_distribution_version | replace("'", "''") }}',
+     '{{ ansible_architecture | replace("'", "''") }}',
+     '{{ ansible_default_ipv4.address | default("") | replace("'", "''") }}',
+     NOW())
+  ON CONFLICT (hostname) DO UPDATE SET
+    os_family            = EXCLUDED.os_family,
+    distribution         = EXCLUDED.distribution,
+    distribution_version = EXCLUDED.distribution_version,
+    architecture         = EXCLUDED.architecture,
+    ip_address           = EXCLUDED.ip_address,
+    last_seen            = NOW()
+  RETURNING id INTO v_host_id;
+
+  -- Insert patch run
+  INSERT INTO patch_runs
+    (run_uuid, host_id, started_at, completed_at, patch_mode, status,
+     rebooted, packages_updated_count, kernel_before, kernel_after,
+     servicenow_cr, initiated_by, eda_triggered, snapshot_provider)
+  VALUES
+    ('{{ patch_run_uuid }}',
+     v_host_id,
+     '{{ _patch_pre_report.timestamp | default(ansible_date_time.iso8601) }}',
+     NOW(),
+     '{{ patch_mode | replace("'", "''") }}',
+     '{{ "failed" if ansible_failed_task is defined else "success" }}',
+     {{ _patch_rebooted | default(false) | bool | lower }},
+     {{ _patch_updated_packages | default([]) | length }},
+     '{{ _patch_pre_report.kernel | default("") | replace("'", "''") }}',
+     '{{ _patch_kernel_version | default("") | replace("'", "''") }}',
+     '{{ _sn_cr_number | default("") | replace("'", "''") }}',
+     '{{ lookup("env", "USER") | default("ansible") | replace("'", "''") }}',
+     {{ patch_eda_triggered | bool | lower }},
+     '{{ patch_snapshot_provider | replace("'", "''") }}')
+  RETURNING id INTO v_run_id;
+
+{% if _patch_updated_packages | default([]) | length > 0 %}
+  -- Updated packages
+{% for pkg in _patch_updated_packages | default([]) %}
+  INSERT INTO patch_packages (run_id, package_name)
+    VALUES (v_run_id, '{{ pkg | replace("'", "''") }}');
+{% endfor %}
+{% endif %}
+
+{% if _patch_cve_pre_results | default([]) | length > 0 %}
+  -- Pre-patch CVE findings
+{% for cve in _patch_cve_pre_results %}
+  INSERT INTO cve_findings
+    (host_id, run_id, scan_phase, cve_id, severity,
+     affected_package, description, fixed_in_run)
+  VALUES
+    (v_host_id, v_run_id, 'pre',
+     '{{ cve.cve_id | replace("'", "''") }}',
+     '{{ cve.severity | default("unknown") | replace("'", "''") }}',
+     '{{ cve.affected_package | default("") | replace("'", "''") }}',
+     '{{ cve.description | default("") | replace("'", "''") }}',
+     {{ (cve.cve_id not in (_patch_cve_post_results | default([]) | map(attribute="cve_id") | list)) | lower }});
+{% endfor %}
+{% endif %}
+
+{% if _patch_cve_post_results | default([]) | length > 0 %}
+  -- Post-patch CVE findings (remaining vulnerabilities)
+{% for cve in _patch_cve_post_results %}
+  INSERT INTO cve_findings
+    (host_id, run_id, scan_phase, cve_id, severity,
+     affected_package, description, fixed_in_run)
+  VALUES
+    (v_host_id, v_run_id, 'post',
+     '{{ cve.cve_id | replace("'", "''") }}',
+     '{{ cve.severity | default("unknown") | replace("'", "''") }}',
+     '{{ cve.affected_package | default("") | replace("'", "''") }}',
+     '{{ cve.description | default("") | replace("'", "''") }}',
+     false);
+{% endfor %}
+{% endif %}
+
+  -- System facts snapshot
+  INSERT INTO system_facts (host_id, run_id, facts)
+  VALUES (v_host_id, v_run_id, '{{ {
+      "os_family":           ansible_os_family,
+      "distribution":        ansible_distribution,
+      "distribution_version": ansible_distribution_version,
+      "kernel":              ansible_kernel,
+      "architecture":        ansible_architecture,
+      "memory_mb":           ansible_memtotal_mb | default(0),
+      "processor_count":     ansible_processor_count | default(0),
+      "virtualization_type": ansible_virtualization_type | default("unknown"),
+      "bios_version":        ansible_bios_version | default("unknown"),
+      "ansible_version":     ansible_version.full
+    } | to_json | replace("'", "''") }}');
+
+END $$;

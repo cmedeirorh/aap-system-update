@@ -1,0 +1,40 @@
+-- Available updates insert
+-- Host: {{ inventory_hostname }} | Scanned: {{ ansible_date_time.iso8601 }}
+
+DO $$
+DECLARE
+  v_host_id INTEGER;
+BEGIN
+
+  -- Upsert host record
+  INSERT INTO patch_hosts
+    (hostname, os_family, distribution, distribution_version,
+     architecture, ip_address, last_seen)
+  VALUES
+    ('{{ inventory_hostname | replace("'", "''") }}',
+     '{{ ansible_os_family | replace("'", "''") }}',
+     '{{ ansible_distribution | replace("'", "''") }}',
+     '{{ ansible_distribution_version | replace("'", "''") }}',
+     '{{ ansible_architecture | replace("'", "''") }}',
+     '{{ ansible_default_ipv4.address | default("") | replace("'", "''") }}',
+     NOW())
+  ON CONFLICT (hostname) DO UPDATE SET
+    os_family            = EXCLUDED.os_family,
+    distribution         = EXCLUDED.distribution,
+    distribution_version = EXCLUDED.distribution_version,
+    architecture         = EXCLUDED.architecture,
+    ip_address           = EXCLUDED.ip_address,
+    last_seen            = NOW()
+  RETURNING id INTO v_host_id;
+
+{% if _available_updates | length > 0 %}
+  -- Available updates
+{% for update in _available_updates %}
+  INSERT INTO available_updates (host_id, package_name, available_version)
+    VALUES (v_host_id,
+            '{{ update.package_name | replace("'", "''") }}',
+            '{{ update.available_version | replace("'", "''") }}');
+{% endfor %}
+{% endif %}
+
+END $$;

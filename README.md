@@ -59,14 +59,15 @@ The `collections/requirements.yml` in this repository installs:
 
 | Collection | Purpose |
 |------------|---------|
-| `ansible.posix` | POSIX utilities |
+| `ansible.posix` | POSIX utilities (`seboolean`, `firewalld`) |
 | `ansible.windows` | Windows modules (`win_updates`, `win_reboot`, etc.) |
 | `community.general` | `zypper`, `slack`, `mail`, and others |
 | `community.windows` | Additional Windows modules |
 | `servicenow.itsm` | ServiceNow ITSM Change Request management |
 | `containers.podman` | Rootless podman containers (report server) |
-| `community.postgresql` | PostgreSQL management (report server) |
 | `infra.aap_configuration` | Configuration as Code — creates AAP objects from YAML |
+
+> **`community.postgresql` is not required.** Database operations SSH to the report server and run SQL inside the PostgreSQL container via `podman exec psql`. The collection is commented out in `requirements.yml`.
 
 Optional (uncomment in `collections/requirements.yml`):
 
@@ -453,6 +454,8 @@ Managed Nodes  ──→  Ansible Controller  ──→  report.example.com
 ```
 
 **nginx** handles TLS termination on port 443 and redirects HTTP (port 80) to HTTPS. Operators supply a Let's Encrypt certificate and private key (base64-encoded) through the AAP survey at setup time. Grafana listens on `127.0.0.1:3000` and is not exposed directly.
+
+**Database access**: Ansible SSHes to the report server and runs SQL inside the PostgreSQL container via `podman exec psql`. No TCP connections are made from AAP or managed nodes directly to the database — the container port is bound to `127.0.0.1` only. This means `community.postgresql` and `psycopg2` are **not** required in the EE.
 
 **PostgreSQL 16** stores all historical data:
 - Patch runs — status, kernel before/after, packages updated, run UUID, initiated by

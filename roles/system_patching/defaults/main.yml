@@ -176,6 +176,10 @@ patch_aap_job_timeout: 600             # Seconds to wait for the AAP job to comp
 # Set to true to push patch results to the centralised PostgreSQL report server
 patch_report_db_enabled: true
 
+# OS user on the report server that owns the rootless podman containers.
+# Ansible becomes this user (via sudo) to exec into the PostgreSQL container.
+patch_report_db_podman_user: "reporting"
+
 # Hostname or IP of the report node (must be in inventory)
 patch_report_db_host: "report"
 
