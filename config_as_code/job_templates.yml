@@ -17,10 +17,8 @@ controller_templates:
     become_enabled: true
     ask_limit_on_launch: true
     ask_variables_on_launch: false
-    ask_credential_on_launch: false
+    ask_credential_on_launch: true
     survey_enabled: true
-    credentials:
-      - "System Update | Report Server"
     extra_vars:
       patch_generate_report: true
       patch_report_formats:
@@ -119,9 +117,8 @@ controller_templates:
     become_enabled: true
     ask_limit_on_launch: true
     ask_variables_on_launch: false
+    ask_credential_on_launch: true
     survey_enabled: true
-    credentials:
-      - "System Update | Report Server"
     extra_vars:
       patch_mode: cve
       patch_generate_report: true
@@ -167,9 +164,8 @@ controller_templates:
     become_enabled: false
     ask_limit_on_launch: true
     ask_variables_on_launch: false
+    ask_credential_on_launch: true
     survey_enabled: true
-    credentials:
-      - "System Update | Report Server"
     extra_vars:
       patch_generate_report: true
       patch_report_db_enabled: true
@@ -213,10 +209,8 @@ controller_templates:
     become_enabled: true
     ask_limit_on_launch: true
     ask_variables_on_launch: false
+    ask_credential_on_launch: true
     survey_enabled: true
-    credentials:
-      - "System Update | ServiceNow"
-      - "System Update | Report Server"
     extra_vars:
       patch_mode: security
       patch_servicenow_enabled: true
@@ -295,10 +289,8 @@ controller_templates:
     become_enabled: true
     ask_limit_on_launch: true
     ask_variables_on_launch: false
+    ask_credential_on_launch: true
     survey_enabled: true
-    credentials:
-      - "System Update | VMware Snapshot"
-      - "System Update | Report Server"
     extra_vars:
       patch_mode: security
       patch_generate_report: true
@@ -381,7 +373,6 @@ controller_templates:
     become_enabled: true
     ask_limit_on_launch: false
     ask_variables_on_launch: false
+    ask_credential_on_launch: true
     survey_enabled: false
-    credentials:
-      - "System Update | Report Server"
     extra_vars: {}
