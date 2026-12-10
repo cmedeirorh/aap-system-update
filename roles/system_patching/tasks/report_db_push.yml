@@ -1,189 +1,76 @@
 ---
 # =============================================================================
 # PUSH PATCH RESULTS TO CENTRALISED POSTGRESQL REPORT DATABASE
-# Runs delegate_to: the report server host (patch_report_db_host).
-# Wrapped in block/rescue so a report server outage warns but never aborts
-# the patching play — reporting failures are non-fatal.
+# Writes a JSON payload to the report server and runs patch_db_push.py there.
+# No collection dependencies — only requires python3-psycopg2 on the report node.
+# Wrapped in block/rescue so a report server outage warns but never aborts patching.
 # =============================================================================
 
 - name: DB Push | Store results in centralised report database
   block:
 
-    - name: DB Push | Upsert host record
-      community.postgresql.postgresql_query:
-        db: "{{ patch_report_db_name }}"
-        login_host: "{{ patch_report_db_host }}"
-        login_port: "{{ patch_report_db_port }}"
-        login_user: "{{ patch_report_db_user }}"
-        login_password: "{{ patch_report_db_password }}"
-        query: |
-          INSERT INTO patch_hosts (hostname, os_family, distribution, distribution_version,
-                                   architecture, ip_address, last_seen)
-          VALUES (%(hostname)s, %(os_family)s, %(distribution)s, %(distribution_version)s,
-                  %(architecture)s, %(ip_address)s, NOW())
-          ON CONFLICT (hostname) DO UPDATE SET
-            os_family            = EXCLUDED.os_family,
-            distribution         = EXCLUDED.distribution,
-            distribution_version = EXCLUDED.distribution_version,
-            architecture         = EXCLUDED.architecture,
-            ip_address           = EXCLUDED.ip_address,
-            last_seen            = NOW()
-          RETURNING id
-        named_args:
-          hostname: "{{ inventory_hostname }}"
-          os_family: "{{ ansible_os_family }}"
-          distribution: "{{ ansible_distribution }}"
-          distribution_version: "{{ ansible_distribution_version }}"
-          architecture: "{{ ansible_architecture }}"
-          ip_address: "{{ ansible_default_ipv4.address | default('') }}"
-      register: _db_host_result
-      delegate_to: "{{ patch_report_db_host }}"
-      no_log: true
-
-    - name: DB Push | Store host DB id
-      ansible.builtin.set_fact:
-        _db_host_id: "{{ _db_host_result.query_result[0].id }}"
-
-    - name: DB Push | Insert patch run record
-      community.postgresql.postgresql_query:
-        db: "{{ patch_report_db_name }}"
-        login_host: "{{ patch_report_db_host }}"
-        login_port: "{{ patch_report_db_port }}"
-        login_user: "{{ patch_report_db_user }}"
-        login_password: "{{ patch_report_db_password }}"
-        query: |
-          INSERT INTO patch_runs
-            (run_uuid, host_id, started_at, completed_at, patch_mode, status,
-             rebooted, packages_updated_count, kernel_before, kernel_after,
-             servicenow_cr, initiated_by, eda_triggered, snapshot_provider)
-          VALUES
-            (%(run_uuid)s, %(host_id)s, %(started_at)s, NOW(), %(patch_mode)s, %(status)s,
-             %(rebooted)s, %(packages_updated_count)s, %(kernel_before)s, %(kernel_after)s,
-             %(servicenow_cr)s, %(initiated_by)s, %(eda_triggered)s, %(snapshot_provider)s)
-          RETURNING id
-        named_args:
-          run_uuid: "{{ patch_run_uuid }}"
-          host_id: "{{ _db_host_id | int }}"
-          started_at: "{{ _patch_pre_report.timestamp | default(ansible_date_time.iso8601) }}"
-          patch_mode: "{{ patch_mode }}"
-          status: "{{ 'success' if not ansible_failed_task is defined else 'failed' }}"
-          rebooted: "{{ _patch_rebooted | default(false) | bool }}"
-          packages_updated_count: "{{ _patch_updated_packages | default([]) | length | int }}"
-          kernel_before: "{{ _patch_pre_report.kernel | default('') }}"
-          kernel_after: "{{ _patch_kernel_version | default('') }}"
-          servicenow_cr: "{{ _sn_cr_number | default('') }}"
-          initiated_by: "{{ lookup('env', 'USER') | default('ansible') }}"
-          eda_triggered: "{{ patch_eda_triggered | bool }}"
-          snapshot_provider: "{{ patch_snapshot_provider }}"
-      register: _db_run_result
-      delegate_to: "{{ patch_report_db_host }}"
-      no_log: true
-
-    - name: DB Push | Store run DB id
-      ansible.builtin.set_fact:
-        _db_run_id: "{{ _db_run_result.query_result[0].id }}"
-
-    - name: DB Push | Insert updated packages
-      community.postgresql.postgresql_query:
-        db: "{{ patch_report_db_name }}"
-        login_host: "{{ patch_report_db_host }}"
-        login_port: "{{ patch_report_db_port }}"
-        login_user: "{{ patch_report_db_user }}"
-        login_password: "{{ patch_report_db_password }}"
-        query: |
-          INSERT INTO patch_packages (run_id, package_name)
-          VALUES (%(run_id)s, %(package_name)s)
-        named_args:
-          run_id: "{{ _db_run_id | int }}"
-          package_name: "{{ item }}"
-      loop: "{{ _patch_updated_packages | default([]) }}"
-      delegate_to: "{{ patch_report_db_host }}"
-      no_log: true
-      when: _patch_updated_packages | default([]) | length > 0
-
-    - name: DB Push | Insert pre-patch CVE findings
-      community.postgresql.postgresql_query:
-        db: "{{ patch_report_db_name }}"
-        login_host: "{{ patch_report_db_host }}"
-        login_port: "{{ patch_report_db_port }}"
-        login_user: "{{ patch_report_db_user }}"
-        login_password: "{{ patch_report_db_password }}"
-        query: |
-          INSERT INTO cve_findings (host_id, run_id, scan_phase, cve_id, severity,
-                                     affected_package, description, fixed_in_run)
-          VALUES (%(host_id)s, %(run_id)s, 'pre', %(cve_id)s, %(severity)s,
-                  %(affected_package)s, %(description)s, %(fixed_in_run)s)
-        named_args:
-          host_id: "{{ _db_host_id | int }}"
-          run_id: "{{ _db_run_id | int }}"
-          cve_id: "{{ item.cve_id }}"
-          severity: "{{ item.severity | default('unknown') }}"
-          affected_package: "{{ item.affected_package | default('') }}"
-          description: "{{ item.description | default('') }}"
-          fixed_in_run: >-
-            {{
-              item.cve_id not in (_patch_cve_post_results | default([]) | map(attribute='cve_id') | list)
-              | bool
-            }}
-      loop: "{{ _patch_cve_pre_results | default([]) }}"
-      delegate_to: "{{ patch_report_db_host }}"
-      no_log: true
-      when: _patch_cve_pre_results | default([]) | length > 0
-
-    - name: DB Push | Insert post-patch CVE findings (remaining vulnerabilities)
-      community.postgresql.postgresql_query:
-        db: "{{ patch_report_db_name }}"
-        login_host: "{{ patch_report_db_host }}"
-        login_port: "{{ patch_report_db_port }}"
-        login_user: "{{ patch_report_db_user }}"
-        login_password: "{{ patch_report_db_password }}"
-        query: |
-          INSERT INTO cve_findings (host_id, run_id, scan_phase, cve_id, severity,
-                                     affected_package, description, fixed_in_run)
-          VALUES (%(host_id)s, %(run_id)s, 'post', %(cve_id)s, %(severity)s,
-                  %(affected_package)s, %(description)s, false)
-        named_args:
-          host_id: "{{ _db_host_id | int }}"
-          run_id: "{{ _db_run_id | int }}"
-          cve_id: "{{ item.cve_id }}"
-          severity: "{{ item.severity | default('unknown') }}"
-          affected_package: "{{ item.affected_package | default('') }}"
-          description: "{{ item.description | default('') }}"
-      loop: "{{ _patch_cve_post_results | default([]) }}"
-      delegate_to: "{{ patch_report_db_host }}"
-      no_log: true
-      when: _patch_cve_post_results | default([]) | length > 0
-
-    - name: DB Push | Store system facts snapshot
-      community.postgresql.postgresql_query:
-        db: "{{ patch_report_db_name }}"
-        login_host: "{{ patch_report_db_host }}"
-        login_port: "{{ patch_report_db_port }}"
-        login_user: "{{ patch_report_db_user }}"
-        login_password: "{{ patch_report_db_password }}"
-        query: |
-          INSERT INTO system_facts (host_id, run_id, facts)
-          VALUES (%(host_id)s, %(run_id)s, %(facts)s)
-        named_args:
-          host_id: "{{ _db_host_id | int }}"
-          run_id: "{{ _db_run_id | int }}"
-          facts: >-
-            {{
-              {
-                'os_family': ansible_os_family,
-                'distribution': ansible_distribution,
+    - name: DB Push | Write patch run data as JSON to report server
+      ansible.builtin.copy:
+        dest: /tmp/patch_run_data.json
+        mode: "0600"
+        content: >-
+          {{
+            {
+              'db_host':     '127.0.0.1',
+              'db_port':     patch_report_db_port | string,
+              'db_name':     patch_report_db_name,
+              'db_user':     patch_report_db_user,
+              'db_password': patch_report_db_password,
+              'hostname':    inventory_hostname,
+              'os_family':   ansible_os_family | default(''),
+              'distribution':         ansible_distribution | default(''),
+              'distribution_version': ansible_distribution_version | default(''),
+              'architecture':         ansible_architecture | default(''),
+              'ip_address':           ansible_default_ipv4.address | default(''),
+              'run_uuid':    patch_run_uuid,
+              'started_at':  _patch_pre_report.timestamp | default(ansible_date_time.iso8601),
+              'patch_mode':  patch_mode,
+              'status':      'failed' if ansible_failed_task is defined else 'success',
+              'rebooted':    _patch_rebooted | default(false) | bool,
+              'packages_updated_count': _patch_updated_packages | default([]) | length,
+              'kernel_before':   _patch_pre_report.kernel | default(''),
+              'kernel_after':    _patch_kernel_version | default(''),
+              'servicenow_cr':   _sn_cr_number | default(''),
+              'initiated_by':    lookup('env', 'USER') | default('ansible'),
+              'eda_triggered':   patch_eda_triggered | bool,
+              'snapshot_provider': patch_snapshot_provider,
+              'packages': _patch_updated_packages | default([]),
+              'cve_pre':  _patch_cve_pre_results | default([]),
+              'cve_post': _patch_cve_post_results | default([]),
+              'system_facts': {
+                'os_family':           ansible_os_family,
+                'distribution':        ansible_distribution,
                 'distribution_version': ansible_distribution_version,
-                'kernel': ansible_kernel,
-                'architecture': ansible_architecture,
-                'memory_mb': ansible_memtotal_mb | default(0),
-                'processor_count': ansible_processor_count | default(0),
+                'kernel':              ansible_kernel,
+                'architecture':        ansible_architecture,
+                'memory_mb':           ansible_memtotal_mb | default(0),
+                'processor_count':     ansible_processor_count | default(0),
                 'virtualization_type': ansible_virtualization_type | default('unknown'),
-                'bios_version': ansible_bios_version | default('unknown'),
-                'ansible_version': ansible_version.full
-              } | to_json
-            }}
+                'bios_version':        ansible_bios_version | default('unknown'),
+                'ansible_version':     ansible_version.full
+              }
+            } | to_json
+          }}
       delegate_to: "{{ patch_report_db_host }}"
       no_log: true
+
+    - name: DB Push | Run DB push script on report server
+      ansible.builtin.command:
+        cmd: /usr/local/bin/patch_db_push.py
+      delegate_to: "{{ patch_report_db_host }}"
+      changed_when: false
+      no_log: false
+
+    - name: DB Push | Remove temporary data file
+      ansible.builtin.file:
+        path: /tmp/patch_run_data.json
+        state: absent
+      delegate_to: "{{ patch_report_db_host }}"
 
   rescue:
     - name: DB Push | WARNING - Failed to push to report database (non-fatal)

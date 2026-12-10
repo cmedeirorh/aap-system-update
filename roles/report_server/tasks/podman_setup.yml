@@ -7,8 +7,17 @@
       - fuse-overlayfs
       - netavark
       - aardvark-dns
+      - python3-psycopg2
     state: present
     update_cache: true
+
+- name: Podman | Deploy DB push helper script
+  ansible.builtin.copy:
+    src: db_push.py
+    dest: /usr/local/bin/patch_db_push.py
+    mode: "0755"
+    owner: root
+    group: root
 
 - name: Podman | Ensure /etc/subuid entry exists for reporting user
   ansible.builtin.lineinfile:
