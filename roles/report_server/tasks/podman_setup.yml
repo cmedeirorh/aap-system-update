@@ -5,7 +5,8 @@
       - podman
       - slirp4netns
       - fuse-overlayfs
-      - containernetworking-plugins
+      - netavark
+      - aardvark-dns
     state: present
     update_cache: true
 
