@@ -447,7 +447,7 @@ controller_templates:
         - question_name: SSL Private Key (PEM)
           question_description: "Let's Encrypt private key in PEM format (contents of privkey.pem)"
           variable: report_nginx_ssl_key
-          type: password
+          type: textarea
           default: ""
           required: true
           min: 1
