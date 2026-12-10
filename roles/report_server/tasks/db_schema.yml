@@ -44,7 +44,7 @@
     login_port: "{{ report_db_port }}"
     login_user: "{{ report_db_user }}"
     login_password: "{{ report_db_password }}"
-  no_log: true
+  no_log: false
 
 - name: DB Schema | Grant table and sequence privileges to app user
   community.postgresql.postgresql_query:
@@ -56,4 +56,4 @@
     query: |
       GRANT ALL PRIVILEGES ON ALL TABLES IN SCHEMA public TO {{ report_db_user }};
       GRANT ALL PRIVILEGES ON ALL SEQUENCES IN SCHEMA public TO {{ report_db_user }};
-  no_log: true
+  no_log: false
