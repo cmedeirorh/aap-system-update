@@ -1,16 +1,13 @@
 ---
-# Set up the centralised patch reporting server
-# Usage: ansible-playbook playbooks/setup_report_server.yml \
-#          --vault-password-file vault_pass.txt
+# Set up the centralised patch reporting server.
+# When running in AAP, passwords are supplied via the job template survey.
+# When running locally: ansible-playbook playbooks/setup_report_server.yml \
+#   -e report_db_password=secret -e report_grafana_admin_password=secret
 
 - name: Deploy patch reporting server
   hosts: report_servers
   become: true
   gather_facts: true
-
-  vars:
-    report_db_password: "{{ vault_report_db_password }}"
-    report_grafana_admin_password: "{{ vault_grafana_admin_password }}"
 
   roles:
     - role: report_server

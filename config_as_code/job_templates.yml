@@ -393,5 +393,35 @@ controller_templates:
     credentials:
       - "{{ machine_credential }}"
     verbosity: 1
-    survey_enabled: false
+    survey_enabled: true
     extra_vars: {}
+    survey_spec:
+      name: "Report Server Options"
+      description: "Credentials and configuration for the report server deployment"
+      spec:
+        - question_name: PostgreSQL Password
+          question_description: "Password for the patchuser database account"
+          variable: report_db_password
+          type: password
+          default: ""
+          required: true
+          min: 8
+          max: 128
+
+        - question_name: Grafana Admin Password
+          question_description: "Password for the Grafana admin account"
+          variable: report_grafana_admin_password
+          type: password
+          default: ""
+          required: true
+          min: 8
+          max: 128
+
+        - question_name: Report Server Hostname
+          question_description: "Hostname or IP of the RHEL 9+ report node (must exist in the inventory)"
+          variable: report_server_hostname
+          type: text
+          default: "report.example.com"
+          required: true
+          min: 1
+          max: 253
