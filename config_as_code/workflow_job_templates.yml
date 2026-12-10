@@ -82,16 +82,6 @@ controller_workflows:
       - identifier: apply-patches
         unified_job_template: "System Update | Security Patching"
         all_parents_must_converge: true
-        always_nodes:
-          - setup-report-server-check
-
-      # Node 4: Always verify the report server is up (runs regardless of patch outcome)
-      #         Using the Setup Report Server template in check mode is not ideal here;
-      #         this node is intentionally a no-op placeholder — replace with a
-      #         "System Update | Report Server Health Check" template if you create one.
-      - identifier: setup-report-server-check
-        unified_job_template: "System Update | Security Patching"
-        all_parents_must_converge: false
         success_nodes: []
         failure_nodes: []
 
