@@ -67,6 +67,7 @@ controller_workflows:
       # Node 1: Sync the project so all playbooks are up to date
       - identifier: sync-project
         unified_job_template: "System Update | Automation"
+        organization: "{{ aap_organization }}"
         success_nodes:
           - sync-inventory
         failure_nodes: []
@@ -74,6 +75,7 @@ controller_workflows:
       # Node 2: Sync the SCM inventory after the project sync
       - identifier: sync-inventory
         unified_job_template: "System Update | SCM Inventory"
+        organization: "{{ aap_organization }}"
         success_nodes:
           - apply-patches
         failure_nodes: []
@@ -81,6 +83,7 @@ controller_workflows:
       # Node 3: Apply patches (the main job)
       - identifier: apply-patches
         unified_job_template: "System Update | Security Patching"
+        organization: "{{ aap_organization }}"
         all_parents_must_converge: true
         success_nodes: []
         failure_nodes: []
@@ -157,18 +160,21 @@ controller_workflows:
 
       - identifier: sync-project
         unified_job_template: "System Update | Automation"
+        organization: "{{ aap_organization }}"
         success_nodes:
           - sync-inventory
         failure_nodes: []
 
       - identifier: sync-inventory
         unified_job_template: "System Update | SCM Inventory"
+        organization: "{{ aap_organization }}"
         success_nodes:
           - servicenow-patching
         failure_nodes: []
 
       - identifier: servicenow-patching
         unified_job_template: "System Update | ServiceNow Patching"
+        organization: "{{ aap_organization }}"
         all_parents_must_converge: true
         success_nodes: []
         failure_nodes: []
@@ -191,12 +197,14 @@ controller_workflows:
 
       - identifier: sync-project
         unified_job_template: "System Update | Automation"
+        organization: "{{ aap_organization }}"
         success_nodes:
           - setup-report-server
         failure_nodes: []
 
       - identifier: setup-report-server
         unified_job_template: "System Update | Setup Report Server"
+        organization: "{{ aap_organization }}"
         all_parents_must_converge: true
         success_nodes: []
         failure_nodes: []
