@@ -38,7 +38,7 @@
 
 - name: DB Schema | Apply schema (idempotent — IF NOT EXISTS throughout)
   community.postgresql.postgresql_script:
-    db: "{{ report_db_name }}"
+    login_db: "{{ report_db_name }}"
     path: /tmp/patchdb_schema.sql
     login_host: 127.0.0.1
     login_port: "{{ report_db_port }}"
