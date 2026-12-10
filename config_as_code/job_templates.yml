@@ -19,8 +19,7 @@ controller_templates:
     ask_variables_on_launch: false
     ask_credential_on_launch: true
     credentials:
-      - name: "APD Machine Credential"
-        credential_type: Machine
+      - "APD Machine Credential"
     verbosity: 1
     survey_enabled: true
     extra_vars:
@@ -123,8 +122,7 @@ controller_templates:
     ask_variables_on_launch: false
     ask_credential_on_launch: true
     credentials:
-      - name: "APD Machine Credential"
-        credential_type: Machine
+      - "APD Machine Credential"
     verbosity: 1
     survey_enabled: true
     extra_vars:
@@ -174,8 +172,7 @@ controller_templates:
     ask_variables_on_launch: false
     ask_credential_on_launch: true
     credentials:
-      - name: "APD Machine Credential"
-        credential_type: Machine
+      - "APD Machine Credential"
     verbosity: 1
     survey_enabled: true
     extra_vars:
@@ -223,8 +220,7 @@ controller_templates:
     ask_variables_on_launch: false
     ask_credential_on_launch: true
     credentials:
-      - name: "APD Machine Credential"
-        credential_type: Machine
+      - "APD Machine Credential"
     verbosity: 1
     survey_enabled: true
     extra_vars:
@@ -307,8 +303,7 @@ controller_templates:
     ask_variables_on_launch: false
     ask_credential_on_launch: true
     credentials:
-      - name: "APD Machine Credential"
-        credential_type: Machine
+      - "APD Machine Credential"
     verbosity: 1
     survey_enabled: true
     extra_vars:
@@ -395,8 +390,7 @@ controller_templates:
     ask_variables_on_launch: false
     ask_credential_on_launch: true
     credentials:
-      - name: "APD Machine Credential"
-        credential_type: Machine
+      - "APD Machine Credential"
     verbosity: 1
     survey_enabled: false
     extra_vars: {}
