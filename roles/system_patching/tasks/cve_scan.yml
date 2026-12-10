@@ -19,16 +19,16 @@
 - name: CVE Scan | RHEL - Parse CVE list
   ansible.builtin.set_fact:
     _patch_cve_scan_results: >-
-      {{
-        _cve_scan_rhel_raw.stdout_lines
-        | select('match', '^CVE-')
-        | map('regex_replace', '^(CVE-[0-9]+-[0-9]+)\s+(\S+)\s+(\S+).*$', '\1|\2|\3')
-        | map('split', '|')
-        | map('zip', ['cve_id', 'severity', 'affected_package'])
-        | map('map', 'list')
-        | map('community.general.dict')
-        | list
-      }}
+      {%- set results = [] -%}
+      {%- for line in _cve_scan_rhel_raw.stdout_lines | default([]) -%}
+        {%- set parts = line.split() -%}
+        {%- if parts | length >= 3 and parts[0] | regex_search('^CVE-') -%}
+          {%- set sev = parts[1].split('/')[0] -%}
+          {%- set pkg = parts[2] | regex_replace('-[0-9].*$', '') -%}
+          {%- if results.append({'cve_id': parts[0], 'severity': sev, 'affected_package': pkg, 'description': ''}) -%}{%- endif -%}
+        {%- endif -%}
+      {%- endfor -%}
+      {{ results }}
   when:
     - ansible_os_family == "RedHat" or ansible_distribution == "Amazon"
     - _cve_scan_rhel_raw is defined
@@ -49,15 +49,17 @@
 - name: CVE Scan | SUSE - Parse CVE list
   ansible.builtin.set_fact:
     _patch_cve_scan_results: >-
-      {{
-        _cve_scan_suse_raw.stdout_lines
-        | select('match', '.*CVE-[0-9]+-[0-9]+.*')
-        | map('regex_findall', 'CVE-[0-9]+-[0-9]+')
-        | flatten
-        | unique
-        | map('community.general.dict', keys=['cve_id'], values=[])
-        | list
-      }}
+      {%- set results = [] -%}
+      {%- set seen = [] -%}
+      {%- for line in _cve_scan_suse_raw.stdout_lines | default([]) -%}
+        {%- for cve_id in (line | regex_findall('CVE-[0-9]+-[0-9]+')) -%}
+          {%- if cve_id not in seen -%}
+            {%- if seen.append(cve_id) -%}{%- endif -%}
+            {%- if results.append({'cve_id': cve_id, 'severity': 'unknown', 'affected_package': '', 'description': ''}) -%}{%- endif -%}
+          {%- endif -%}
+        {%- endfor -%}
+      {%- endfor -%}
+      {{ results }}
   when:
     - ansible_os_family == "Suse"
     - _cve_scan_suse_raw is defined
@@ -85,16 +87,16 @@
 - name: CVE Scan | Debian - Parse CVE list
   ansible.builtin.set_fact:
     _patch_cve_scan_results: >-
-      {{
-        _cve_scan_deb_raw.stdout_lines
-        | select('match', '^CVE-')
-        | map('regex_replace', '^(CVE-[0-9]+-[0-9]+)\s+(\S+)\s*(.*)$', '\1|\2|\3')
-        | map('split', '|')
-        | map('zip', ['cve_id', 'affected_package', 'description'])
-        | map('map', 'list')
-        | map('community.general.dict')
-        | list
-      }}
+      {%- set results = [] -%}
+      {%- for line in _cve_scan_deb_raw.stdout_lines | default([]) -%}
+        {%- set parts = line.split() -%}
+        {%- if parts | length >= 2 and parts[0] | regex_search('^CVE-') -%}
+          {%- set pkg = parts[1] -%}
+          {%- set desc = parts[2:] | join(' ') if parts | length > 2 else '' -%}
+          {%- if results.append({'cve_id': parts[0], 'severity': 'unknown', 'affected_package': pkg, 'description': desc}) -%}{%- endif -%}
+        {%- endif -%}
+      {%- endfor -%}
+      {{ results }}
   when:
     - ansible_os_family == "Debian"
     - _cve_scan_deb_raw is defined
@@ -115,14 +117,13 @@
 - name: CVE Scan | Windows - Build CVE results from KB list
   ansible.builtin.set_fact:
     _patch_cve_scan_results: >-
-      {{
-        (_cve_scan_win_raw.updates | default({})).values()
-        | map(attribute='kb_articles', default=[])
-        | flatten
-        | map('community.general.dict', keys=['cve_id', 'severity', 'affected_package'],
-              values=[item, 'unknown', 'windows'])
-        | list
-      }}
+      {%- set results = [] -%}
+      {%- for kb, info in (_cve_scan_win_raw.updates | default({})).items() -%}
+        {%- for kb_id in info.kb_articles | default([]) -%}
+          {%- if results.append({'cve_id': kb_id, 'severity': 'unknown', 'affected_package': info.title | default(''), 'description': ''}) -%}{%- endif -%}
+        {%- endfor -%}
+      {%- endfor -%}
+      {{ results }}
   when:
     - ansible_os_family == "Windows"
     - _cve_scan_win_raw is defined
