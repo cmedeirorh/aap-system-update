@@ -17,6 +17,7 @@
         cmd: "id -u {{ patch_report_db_podman_user }}"
       register: _db_reporting_uid
       changed_when: false
+      become: false
       delegate_to: "{{ patch_report_db_host }}"
 
     - name: Available Updates DB | Write available-updates SQL to report server
@@ -24,6 +25,7 @@
         src: available_updates_insert.sql.j2
         dest: "/tmp/available_updates_{{ inventory_hostname | regex_replace('[^A-Za-z0-9_-]', '_') }}_{{ ansible_date_time.epoch }}.sql"
         mode: "0644"
+      become: false
       delegate_to: "{{ patch_report_db_host }}"
 
     - name: Available Updates DB | Execute SQL inside PostgreSQL container
@@ -43,6 +45,7 @@
       ansible.builtin.file:
         path: "/tmp/available_updates_{{ inventory_hostname | regex_replace('[^A-Za-z0-9_-]', '_') }}_{{ ansible_date_time.epoch }}.sql"
         state: absent
+      become: false
       delegate_to: "{{ patch_report_db_host }}"
 
   rescue:
@@ -50,6 +53,7 @@
       ansible.builtin.file:
         path: "/tmp/available_updates_{{ inventory_hostname | regex_replace('[^A-Za-z0-9_-]', '_') }}_{{ ansible_date_time.epoch }}.sql"
         state: absent
+      become: false
       delegate_to: "{{ patch_report_db_host }}"
       failed_when: false
 
