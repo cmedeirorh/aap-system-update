@@ -11,7 +11,7 @@
 
     - name: DB Push | Upsert host record
       community.postgresql.postgresql_query:
-        db: "{{ patch_report_db_name }}"
+        login_db: "{{ patch_report_db_name }}"
         login_host: "{{ patch_report_db_host }}"
         login_port: "{{ patch_report_db_port }}"
         login_user: "{{ patch_report_db_user }}"
@@ -46,7 +46,7 @@
 
     - name: DB Push | Insert patch run record
       community.postgresql.postgresql_query:
-        db: "{{ patch_report_db_name }}"
+        login_db: "{{ patch_report_db_name }}"
         login_host: "{{ patch_report_db_host }}"
         login_port: "{{ patch_report_db_port }}"
         login_user: "{{ patch_report_db_user }}"
@@ -85,7 +85,7 @@
 
     - name: DB Push | Insert updated packages
       community.postgresql.postgresql_query:
-        db: "{{ patch_report_db_name }}"
+        login_db: "{{ patch_report_db_name }}"
         login_host: "{{ patch_report_db_host }}"
         login_port: "{{ patch_report_db_port }}"
         login_user: "{{ patch_report_db_user }}"
@@ -103,7 +103,7 @@
 
     - name: DB Push | Insert pre-patch CVE findings
       community.postgresql.postgresql_query:
-        db: "{{ patch_report_db_name }}"
+        login_db: "{{ patch_report_db_name }}"
         login_host: "{{ patch_report_db_host }}"
         login_port: "{{ patch_report_db_port }}"
         login_user: "{{ patch_report_db_user }}"
@@ -132,7 +132,7 @@
 
     - name: DB Push | Insert post-patch CVE findings (remaining vulnerabilities)
       community.postgresql.postgresql_query:
-        db: "{{ patch_report_db_name }}"
+        login_db: "{{ patch_report_db_name }}"
         login_host: "{{ patch_report_db_host }}"
         login_port: "{{ patch_report_db_port }}"
         login_user: "{{ patch_report_db_user }}"
@@ -156,7 +156,7 @@
 
     - name: DB Push | Store system facts snapshot
       community.postgresql.postgresql_query:
-        db: "{{ patch_report_db_name }}"
+        login_db: "{{ patch_report_db_name }}"
         login_host: "{{ patch_report_db_host }}"
         login_port: "{{ patch_report_db_port }}"
         login_user: "{{ patch_report_db_user }}"
