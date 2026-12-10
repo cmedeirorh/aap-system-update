@@ -82,9 +82,7 @@ controller_workflows:
       - identifier: apply-patches
         unified_job_template: "System Update | Security Patching"
         all_parents_must_converge: true
-        success_nodes:
-          - setup-report-server-check
-        failure_nodes:
+        always_nodes:
           - setup-report-server-check
 
       # Node 4: Always verify the report server is up (runs regardless of patch outcome)
