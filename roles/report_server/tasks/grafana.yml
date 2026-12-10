@@ -53,6 +53,15 @@
     mode: "0640"
   notify: Restart grafana container
 
+- name: Grafana | Copy patch run report dashboard
+  ansible.builtin.copy:
+    src: grafana/patch_run_report.json
+    dest: "{{ report_config_base }}/grafana/dashboards/patch_run_report.json"
+    owner: "{{ report_system_user }}"
+    group: "{{ report_system_group }}"
+    mode: "0640"
+  notify: Restart grafana container
+
 - name: Grafana | Write Quadlet container unit
   ansible.builtin.template:
     src: grafana.container.j2
