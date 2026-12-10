@@ -67,7 +67,6 @@ controller_workflows:
       # Node 1: Sync the project so all playbooks are up to date
       - identifier: sync-project
         unified_job_template: "System Update | Automation"
-        job_type: project_sync
         success_nodes:
           - sync-inventory
         failure_nodes: []
@@ -75,7 +74,6 @@ controller_workflows:
       # Node 2: Sync the SCM inventory after the project sync
       - identifier: sync-inventory
         unified_job_template: "System Update | SCM Inventory"
-        job_type: inventory_update
         success_nodes:
           - apply-patches
         failure_nodes: []
@@ -171,14 +169,12 @@ controller_workflows:
 
       - identifier: sync-project
         unified_job_template: "System Update | Automation"
-        job_type: project_sync
         success_nodes:
           - sync-inventory
         failure_nodes: []
 
       - identifier: sync-inventory
         unified_job_template: "System Update | SCM Inventory"
-        job_type: inventory_update
         success_nodes:
           - servicenow-patching
         failure_nodes: []
