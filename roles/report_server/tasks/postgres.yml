@@ -1,14 +1,14 @@
 ---
-- name: PostgreSQL | Write Quadlet pod unit
+- name: PostgreSQL | Write Quadlet network unit
   ansible.builtin.template:
-    src: reporting.pod.j2
-    dest: "/home/{{ report_system_user }}/.config/containers/systemd/reporting.pod"
+    src: reporting.network.j2
+    dest: "/home/{{ report_system_user }}/.config/containers/systemd/reporting.network"
     owner: "{{ report_system_user }}"
     group: "{{ report_system_group }}"
     mode: "0640"
   notify:
     - Reload systemd user daemon
-    - Restart reporting pod
+    - Restart postgres container
 
 - name: PostgreSQL | Write Quadlet container unit
   ansible.builtin.template:
@@ -19,19 +19,10 @@
     mode: "0640"
   notify:
     - Reload systemd user daemon
-    - Restart reporting pod
+    - Restart postgres container
 
 - name: PostgreSQL | Reload systemd user daemon now (flush handlers)
   ansible.builtin.meta: flush_handlers
-
-- name: PostgreSQL | Enable and start reporting pod service
-  ansible.builtin.systemd:
-    name: reporting-pod
-    state: started
-    enabled: true
-    scope: user
-  become: true
-  become_user: "{{ report_system_user }}"
 
 - name: PostgreSQL | Enable and start reporting-postgres service
   ansible.builtin.systemd:
@@ -42,9 +33,21 @@
   become: true
   become_user: "{{ report_system_user }}"
 
+- name: PostgreSQL | Get reporting user UID for podman exec
+  ansible.builtin.command:
+    cmd: "id -u {{ report_system_user }}"
+  register: _postgres_uid
+  changed_when: false
+
 - name: PostgreSQL | Wait for PostgreSQL to accept connections
-  ansible.builtin.wait_for:
-    host: 127.0.0.1
-    port: "{{ report_db_port }}"
-    timeout: 60
-    delay: 5
+  ansible.builtin.shell:
+    cmd: podman exec -u postgres reporting-postgres pg_isready -U postgres
+  become: true
+  become_user: "{{ report_system_user }}"
+  environment:
+    XDG_RUNTIME_DIR: "/run/user/{{ _postgres_uid.stdout | trim }}"
+  register: _pg_ready
+  until: _pg_ready.rc == 0
+  retries: 12
+  delay: 5
+  changed_when: false

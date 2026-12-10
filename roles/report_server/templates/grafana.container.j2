@@ -3,15 +3,16 @@
 
 [Unit]
 Description=Patch Reporting — Grafana 11
-After=reporting-postgres.service
+After=network-online.target reporting-postgres.service
 
 [Container]
 Image={{ report_grafana_image }}
 ContainerName=reporting-grafana
-Pod=reporting.pod
+Network=reporting.network
 Volume={{ report_grafana_data_volume }}:/var/lib/grafana:Z
 Volume={{ report_config_base }}/grafana/provisioning:/etc/grafana/provisioning:Z,ro
 Volume={{ report_config_base }}/grafana/dashboards:/etc/grafana/provisioning/dashboards/files:Z,ro
+PublishPort={{ report_grafana_port }}:3000
 Environment=GF_SECURITY_ADMIN_USER={{ report_grafana_admin_user }}
 Environment=GF_SECURITY_ADMIN_PASSWORD={{ report_grafana_admin_password }}
 Environment=GF_USERS_ALLOW_SIGN_UP=false

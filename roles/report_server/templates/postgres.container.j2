@@ -3,11 +3,12 @@
 
 [Unit]
 Description=Patch Reporting — PostgreSQL 16
+After=network-online.target
 
 [Container]
 Image={{ report_db_image }}
 ContainerName=reporting-postgres
-Pod=reporting.pod
+Network=reporting.network
 Volume={{ report_db_data_volume }}:/var/lib/postgresql/data:Z
 Environment=POSTGRES_DB={{ report_db_name }}
 Environment=POSTGRES_USER=postgres
