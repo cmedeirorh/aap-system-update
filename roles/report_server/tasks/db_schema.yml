@@ -28,7 +28,8 @@
 
 - name: DB Schema | Grant privileges on database
   community.postgresql.postgresql_privs:
-    database: "{{ report_db_name }}"
+    database: postgres
+    objs: "{{ report_db_name }}"
     role: "{{ report_db_user }}"
     privs: ALL
     type: database

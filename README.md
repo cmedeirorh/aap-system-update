@@ -369,9 +369,9 @@ required:
 **Injector configuration (YAML):**
 ```yaml
 extra_vars:
-  patch_servicenow_instance: "{{ instance }}"
-  patch_servicenow_username: "{{ username }}"
-  patch_servicenow_password: "{{ password }}"
+  patch_servicenow_instance: !unsafe "{{ instance }}"
+  patch_servicenow_username: !unsafe "{{ username }}"
+  patch_servicenow_password: !unsafe "{{ password }}"
 ```
 
 ---
@@ -504,6 +504,8 @@ The `report_server` role installs everything needed. The following must be prese
 
 ### Variable Storage — Ansible Vault
 
+> **In AAP**: When running via the `System Update | Setup Report Server` job template, passwords are supplied through the built-in survey — no vault file is needed. The instructions below apply to running the playbook from the command line.
+
 All passwords for the report server must be stored in an Ansible Vault file — **never pass them as plaintext on the command line**.
 
 #### Create a vault file for report server credentials
@@ -521,13 +523,7 @@ vault_report_db_password: "choose-a-strong-password"
 vault_grafana_admin_password: "choose-a-strong-password"
 ```
 
-The `playbooks/setup_report_server.yml` playbook references these as:
-
-```yaml
-vars:
-  report_db_password: "{{ vault_report_db_password }}"
-  report_grafana_admin_password: "{{ vault_grafana_admin_password }}"
-```
+Pass them to the playbook with `-e report_db_password=... -e report_grafana_admin_password=...` or reference vault vars in a group vars file (see below).
 
 #### Create a vault file for patching credentials (if reporting is enabled)
 
@@ -582,6 +578,8 @@ report_servers:
 
 **Step 2 — Create the vault file**
 
+> **In AAP**: Skip this step — use the `System Update | Setup Report Server Workflow` instead. The workflow's survey prompts for `report_db_password` and `report_grafana_admin_password` at launch time.
+
 ```bash
 mkdir -p group_vars/report_servers
 ansible-vault create group_vars/report_servers/vault.yml
@@ -601,6 +599,8 @@ ansible-playbook playbooks/setup_report_server.yml \
   --vault-password-file ~/.vault_pass \
   -l report_servers
 ```
+
+> **Or in AAP**: Launch `System Update | Setup Report Server Workflow` from the AAP UI. The survey will prompt for the PostgreSQL and Grafana admin passwords.
 
 The playbook will:
 1. Create a `reporting` system user with linger enabled
@@ -851,12 +851,12 @@ The `config_as_code/` folder contains all AAP objects needed to run this automat
 
 | Resource type | Objects |
 |---------------|---------|
-| Organization | `Default` |
+| Organization | `Ansible Product Demos (APD)` |
 | Credential types | `System Update \| ServiceNow`, `System Update \| VMware Snapshot`, `System Update \| Report Server`, `System Update \| AAP Token` |
 | Project | `System Update \| Automation` (this repo, `main` branch, SCM-on-launch) |
 | Inventory | `System Update \| Managed Hosts` + SCM source from `inventories/hosts.yml` |
 | Job templates | Security Patching, CVE Patching, Windows Patching, ServiceNow Patching, Snapshot Patching, Setup Report Server |
-| Workflow job templates | Full Patch Workflow, ServiceNow Patch Workflow |
+| Workflow job templates | Full Patch Workflow, ServiceNow Patch Workflow, Setup Report Server Workflow |
 
 ### Prerequisites
 
@@ -867,7 +867,7 @@ The `config_as_code/` folder contains all AAP objects needed to run this automat
 ansible-galaxy collection install -r collections/requirements.yml
 ```
 
-3. **Machine credential** — an SSH credential for Linux hosts (and WinRM for Windows) must exist in AAP before running the patching job templates. Create it in the AAP UI or via a separate CaC file. The job templates use `ask_credential_on_launch: false` — attach the machine credential to each template after creation, or add its name to the `credentials:` list once it exists.
+3. **Machine credential** — by default all job templates use `"APD Machine Credential"` as the machine credential. If your machine credential has a different name, override it at dispatch time with `-e machine_credential="Your Credential Name"`. All templates also have `ask_credential_on_launch: true` so additional credentials (ServiceNow, VMware, Report Server) can be selected at runtime.
 
 4. **Vault credential** — if you use Ansible Vault for secrets, create a Vault credential in AAP and attach it to the relevant job templates.
 
@@ -893,17 +893,27 @@ ansible-playbook config_as_code/playbook_dispatch.yml
 
 The playbook is fully idempotent — re-running it updates changed fields and creates missing objects without touching anything else.
 
+#### Override defaults
+
+| Variable | Default | Description |
+|----------|---------|-------------|
+| `aap_organization` | `Ansible Product Demos (APD)` | Organization to create all objects under |
+| `machine_credential` | `APD Machine Credential` | Machine credential attached to all job templates |
+| `default_inventory` | `Ansible Product Demos Inventory` | Inventory assigned to all job templates |
+
+Override at runtime: `-e aap_organization="My Org" -e machine_credential="My SSH Key" -e default_inventory="My Inventory"`
+
 ### Post-apply steps
 
 After the dispatch playbook runs:
 
-1. **Attach a Machine credential** to each job template (SSH for Linux, WinRM for Windows)
-2. **Create credential instances** using the new custom types:
-   - `System Update | ServiceNow` — fill in your instance URL and service account credentials
-   - `System Update | VMware Snapshot` — fill in vCenter details
-   - `System Update | Report Server` — fill in the report node hostname and DB password (must match what `setup_report_server.yml` configured)
-3. **Attach credentials** to the appropriate job templates in the AAP UI (or add a `credentials/` file to `config_as_code/` with the actual values encrypted via Vault)
-4. **Deploy the report server** by running `System Update | Setup Report Server` once before any patching jobs
+1. **Create credential instances** using the new custom credential types in the AAP UI:
+   - `System Update | ServiceNow` — instance URL and service account credentials
+   - `System Update | VMware Snapshot` — vCenter hostname, username, password, datacenter
+   - `System Update | Report Server` — report node hostname and DB password
+   - `System Update | AAP Token` — AAP URL and bearer token (only needed for `patch_snapshot_provider: aap`)
+2. **Attach credentials** to job templates — select the appropriate credential at launch time (all templates have `ask_credential_on_launch: true`) or attach them permanently in the AAP UI.
+3. **Deploy the report server** by launching `System Update | Setup Report Server Workflow` — the workflow syncs the project then runs the setup. The job template survey prompts for the PostgreSQL and Grafana admin passwords at launch.
 
 ### File layout
 
@@ -915,7 +925,7 @@ config_as_code/
 ├── projects.yml                # Git project (this repo)
 ├── inventories.yml             # Inventory + SCM source
 ├── job_templates.yml           # 6 job templates with surveys
-└── workflow_job_templates.yml  # 2 workflow templates
+└── workflow_job_templates.yml  # 3 workflow templates
 ```
 
 ### Adding objects
