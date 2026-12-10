@@ -40,11 +40,12 @@ BEGIN
 {% if _available_update_cves | default([]) | length > 0 %}
   -- CVEs linked to available updates
 {% for cve in _available_update_cves %}
-  INSERT INTO available_update_cves (host_id, cve_id, severity, package_name)
+  INSERT INTO available_update_cves (host_id, cve_id, severity, package_name, errata_id)
     VALUES (v_host_id,
             '{{ cve.cve_id | replace("'", "''") }}',
             '{{ cve.severity | replace("'", "''") }}',
-            '{{ cve.package_name | replace("'", "''") }}');
+            '{{ cve.package_name | replace("'", "''") }}',
+            '{{ cve.errata_id | default("") | replace("'", "''") }}');
 {% endfor %}
 {% endif %}
 

@@ -77,6 +77,9 @@ CREATE TABLE IF NOT EXISTS available_update_cves (
     package_name TEXT NOT NULL
 );
 
+-- Errata column (added after initial schema; idempotent)
+ALTER TABLE available_update_cves ADD COLUMN IF NOT EXISTS errata_id TEXT;
+
 -- Indexes
 CREATE INDEX IF NOT EXISTS idx_patch_runs_host        ON patch_runs(host_id);
 CREATE INDEX IF NOT EXISTS idx_patch_runs_started     ON patch_runs(started_at DESC);

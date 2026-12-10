@@ -32,6 +32,13 @@
           {%- endfor -%}
           {{ updates }}
 
+    - name: Available Updates | dnf updateinfo list advisories (RHEL family)
+      ansible.builtin.command:
+        cmd: dnf updateinfo list --security
+      register: _dnf_advisories
+      changed_when: false
+      failed_when: false
+
     - name: Available Updates | dnf updateinfo list cves (RHEL family)
       ansible.builtin.command:
         cmd: dnf updateinfo list cves --security
@@ -39,20 +46,31 @@
       changed_when: false
       failed_when: false
 
-    - name: Available Updates | Parse CVEs (RHEL family)
+    - name: Available Updates | Parse CVEs and errata (RHEL family)
       ansible.builtin.set_fact:
         _available_update_cves: >-
           {%- set cves = [] -%}
           {%- set seen = [] -%}
-          {%- for line in _dnf_cves.stdout_lines -%}
+          {%- set pkg_errata = {} -%}
+          {%- for line in _dnf_advisories.stdout_lines | default([]) -%}
+            {%- set parts = line.split() -%}
+            {%- if parts | length >= 3 and parts[0] | regex_search('^RH') -%}
+              {%- set pkg = parts[2] | regex_replace('-[0-9].*$', '') -%}
+              {%- if pkg not in pkg_errata -%}
+                {%- set _ = pkg_errata.update({pkg: parts[0]}) -%}
+              {%- endif -%}
+            {%- endif -%}
+          {%- endfor -%}
+          {%- for line in _dnf_cves.stdout_lines | default([]) -%}
             {%- set parts = line.split() -%}
             {%- if parts | length >= 3 and parts[0] | regex_search('^CVE-') -%}
               {%- set sev = parts[1].split('/')[0] -%}
               {%- set pkg = parts[2] | regex_replace('-[0-9].*$', '') -%}
+              {%- set errata = pkg_errata.get(pkg, '') -%}
               {%- set key = parts[0] ~ ':' ~ pkg -%}
               {%- if key not in seen -%}
                 {%- if seen.append(key) -%}{%- endif -%}
-                {%- if cves.append({'cve_id': parts[0], 'severity': sev, 'package_name': pkg}) -%}{%- endif -%}
+                {%- if cves.append({'cve_id': parts[0], 'severity': sev, 'package_name': pkg, 'errata_id': errata}) -%}{%- endif -%}
               {%- endif -%}
             {%- endif -%}
           {%- endfor -%}
@@ -82,6 +100,13 @@
           {%- endfor -%}
           {{ updates }}
 
+    - name: Available Updates | dnf updateinfo list advisories (Amazon)
+      ansible.builtin.command:
+        cmd: dnf updateinfo list --security
+      register: _amazon_advisories
+      changed_when: false
+      failed_when: false
+
     - name: Available Updates | dnf updateinfo list cves (Amazon)
       ansible.builtin.command:
         cmd: dnf updateinfo list cves --security
@@ -89,20 +114,31 @@
       changed_when: false
       failed_when: false
 
-    - name: Available Updates | Parse CVEs (Amazon)
+    - name: Available Updates | Parse CVEs and errata (Amazon)
       ansible.builtin.set_fact:
         _available_update_cves: >-
           {%- set cves = [] -%}
           {%- set seen = [] -%}
-          {%- for line in _amazon_cves.stdout_lines -%}
+          {%- set pkg_errata = {} -%}
+          {%- for line in _amazon_advisories.stdout_lines | default([]) -%}
+            {%- set parts = line.split() -%}
+            {%- if parts | length >= 3 and parts[0] | regex_search('^ALAS') -%}
+              {%- set pkg = parts[2] | regex_replace('-[0-9].*$', '') -%}
+              {%- if pkg not in pkg_errata -%}
+                {%- set _ = pkg_errata.update({pkg: parts[0]}) -%}
+              {%- endif -%}
+            {%- endif -%}
+          {%- endfor -%}
+          {%- for line in _amazon_cves.stdout_lines | default([]) -%}
             {%- set parts = line.split() -%}
             {%- if parts | length >= 3 and parts[0] | regex_search('^CVE-') -%}
               {%- set sev = parts[1].split('/')[0] -%}
               {%- set pkg = parts[2] | regex_replace('-[0-9].*$', '') -%}
+              {%- set errata = pkg_errata.get(pkg, '') -%}
               {%- set key = parts[0] ~ ':' ~ pkg -%}
               {%- if key not in seen -%}
                 {%- if seen.append(key) -%}{%- endif -%}
-                {%- if cves.append({'cve_id': parts[0], 'severity': sev, 'package_name': pkg}) -%}{%- endif -%}
+                {%- if cves.append({'cve_id': parts[0], 'severity': sev, 'package_name': pkg, 'errata_id': errata}) -%}{%- endif -%}
               {%- endif -%}
             {%- endif -%}
           {%- endfor -%}

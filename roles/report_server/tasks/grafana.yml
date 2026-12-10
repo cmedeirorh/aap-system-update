@@ -44,6 +44,15 @@
     mode: "0640"
   notify: Restart grafana container
 
+- name: Grafana | Copy host detail dashboard
+  ansible.builtin.copy:
+    src: grafana/host_detail.json
+    dest: "{{ report_config_base }}/grafana/dashboards/host_detail.json"
+    owner: "{{ report_system_user }}"
+    group: "{{ report_system_group }}"
+    mode: "0640"
+  notify: Restart grafana container
+
 - name: Grafana | Write Quadlet container unit
   ansible.builtin.template:
     src: grafana.container.j2
