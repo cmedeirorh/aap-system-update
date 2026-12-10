@@ -14,6 +14,10 @@ patch_mode: security
 # Example: ["CVE-2024-1234", "CVE-2024-5678"]
 patch_cve_ids: []
 
+# Fail the job when CVE mode resolves no installable packages.
+# Set to false to warn instead of failing (useful when CVE may not affect all hosts).
+patch_cve_strict_mode: true
+
 # List of specific packages to install/update (used when patch_mode: custom)
 patch_package_list: []
 

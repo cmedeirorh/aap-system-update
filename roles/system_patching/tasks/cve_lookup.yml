@@ -187,6 +187,16 @@
       CVEs requested: {{ patch_cve_ids | join(', ') }}
       Packages/KBs to install: {{ _patch_cve_resolved_packages | join(', ') | default('none found') }}
 
+- name: CVE | Warn if no packages resolved
+  ansible.builtin.debug:
+    msg: >
+      WARNING: Could not resolve any packages for CVEs: {{ patch_cve_ids | join(', ') }}.
+      Check that the CVEs are valid and affect {{ ansible_distribution }} {{ ansible_distribution_version }}.
+  when:
+    - _patch_cve_resolved_packages | length == 0
+    - patch_cve_ids | length > 0
+    - not patch_cve_strict_mode | bool
+
 - name: CVE | Fail if no packages resolved and strict mode
   ansible.builtin.fail:
     msg: >
@@ -195,3 +205,4 @@
   when:
     - _patch_cve_resolved_packages | length == 0
     - patch_cve_ids | length > 0
+    - patch_cve_strict_mode | bool
