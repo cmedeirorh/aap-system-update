@@ -16,9 +16,9 @@
       - distribution
   tags: [always]
 
-- name: Generate unique run UUID for this patch execution
+- name: Generate run UUID shared across all hosts in this job
   ansible.builtin.set_fact:
-    patch_run_uuid: "{{ ansible_date_time.iso8601_micro | to_uuid }}"
+    patch_run_uuid: "{{ (awx_job_id | default(tower_job_id | default(ansible_date_time.iso8601_micro))) | string | to_uuid }}"
   tags: [always]
 
 - name: Normalize patch_cve_ids to list (extra_vars cannot be overridden by set_fact)
