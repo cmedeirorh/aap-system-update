@@ -385,6 +385,7 @@ controller_templates:
     project: "System Update | Automation"
     playbook: playbooks/setup_report_server.yml
     inventory: "{{ default_inventory }}"
+    execution_environment: "Product Demos EE"
     become_enabled: true
     ask_limit_on_launch: false
     ask_variables_on_launch: false
