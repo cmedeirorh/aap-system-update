@@ -26,17 +26,14 @@
     state: present
   no_log: true
 
-- name: DB Schema | Grant privileges on database
-  community.postgresql.postgresql_privs:
-    database: postgres
-    objs: "{{ report_db_name }}"
-    role: "{{ report_db_user }}"
-    privs: ALL
-    type: database
+- name: DB Schema | Grant database privileges to app user
+  community.postgresql.postgresql_query:
+    db: postgres
     login_host: 127.0.0.1
     login_port: "{{ report_db_port }}"
     login_user: postgres
     login_password: "{{ report_db_password }}"
+    query: "GRANT ALL PRIVILEGES ON DATABASE {{ report_db_name }} TO {{ report_db_user }}"
   no_log: true
 
 - name: DB Schema | Apply schema (idempotent — IF NOT EXISTS throughout)
@@ -49,30 +46,14 @@
     login_password: "{{ report_db_password }}"
   no_log: true
 
-- name: DB Schema | Grant table privileges to app user
-  community.postgresql.postgresql_privs:
-    database: "{{ report_db_name }}"
-    role: "{{ report_db_user }}"
-    privs: ALL
-    type: table
-    objs: ALL_IN_SCHEMA
-    schema: public
+- name: DB Schema | Grant table and sequence privileges to app user
+  community.postgresql.postgresql_query:
+    db: "{{ report_db_name }}"
     login_host: 127.0.0.1
     login_port: "{{ report_db_port }}"
     login_user: postgres
     login_password: "{{ report_db_password }}"
-  no_log: true
-
-- name: DB Schema | Grant sequence privileges to app user
-  community.postgresql.postgresql_privs:
-    database: "{{ report_db_name }}"
-    role: "{{ report_db_user }}"
-    privs: ALL
-    type: sequence
-    objs: ALL_IN_SCHEMA
-    schema: public
-    login_host: 127.0.0.1
-    login_port: "{{ report_db_port }}"
-    login_user: postgres
-    login_password: "{{ report_db_password }}"
+    query: |
+      GRANT ALL PRIVILEGES ON ALL TABLES IN SCHEMA public TO {{ report_db_user }};
+      GRANT ALL PRIVILEGES ON ALL SEQUENCES IN SCHEMA public TO {{ report_db_user }};
   no_log: true
