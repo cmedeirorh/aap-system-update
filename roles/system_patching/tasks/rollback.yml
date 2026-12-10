@@ -55,6 +55,7 @@
     state: revert
     validate_certs: "{{ patch_vmware_validate_certs }}"
   delegate_to: localhost
+  become: false
   when:
     - patch_snapshot_provider == "vmware"
     - _patch_vmware_snapshot_name is defined or patch_vmware_snapshot_name | length > 0
@@ -77,6 +78,7 @@
     region: "{{ patch_aws_region }}"
     wait: true
   delegate_to: localhost
+  become: false
   when:
     - patch_snapshot_provider == "aws"
     - patch_aws_instance_id | length > 0

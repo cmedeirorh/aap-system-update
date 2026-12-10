@@ -27,6 +27,7 @@
     validate_certs: "{{ patch_vmware_validate_certs }}"
   register: _vmware_snapshot_result
   delegate_to: localhost
+  become: false
   no_log: true
   when: patch_snapshot_provider == "vmware"
 
@@ -55,6 +56,7 @@
       Hostname: "{{ inventory_hostname }}"
   register: _aws_ami_result
   delegate_to: localhost
+  become: false
   when:
     - patch_snapshot_provider == "aws"
     - patch_aws_instance_id | length > 0
@@ -89,6 +91,7 @@
       created_by: ansible-patching
   register: _azure_snapshot_result
   delegate_to: localhost
+  become: false
   when: patch_snapshot_provider == "azure"
 
 - name: Snapshot | Azure - Store snapshot ID
@@ -140,6 +143,7 @@
     wait: true
   register: _ovirt_snapshot_result
   delegate_to: localhost
+  become: false
   no_log: true
   when: patch_snapshot_provider == "ovirt"
 
@@ -178,6 +182,7 @@
     status_code: [200]
   register: _aap_snapshot_jt_lookup
   delegate_to: localhost
+  become: false
   no_log: true
   when: patch_snapshot_provider == "aap"
 
@@ -203,6 +208,7 @@
     status_code: [201]
   register: _aap_snapshot_job_launch
   delegate_to: localhost
+  become: false
   no_log: true
   when: patch_snapshot_provider == "aap"
 
@@ -216,6 +222,7 @@
     status_code: [200]
   register: _aap_snapshot_job_status
   delegate_to: localhost
+  become: false
   no_log: true
   until: _aap_snapshot_job_status.json.status in ['successful', 'failed', 'error', 'canceled']
   retries: "{{ (patch_aap_job_timeout | int / 10) | int }}"

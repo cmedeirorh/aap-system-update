@@ -27,6 +27,7 @@
     icon_emoji: ":white_check_mark:"
     color: good
   delegate_to: localhost
+  become: false
   when: patch_notify_method == "slack"
   ignore_errors: true
 
@@ -41,6 +42,7 @@
     subject: "Patch Complete: {{ inventory_hostname }} - SUCCESS"
     body: "{{ _notify_message }}"
   delegate_to: localhost
+  become: false
   when: patch_notify_method == "email"
   ignore_errors: true
 
@@ -59,5 +61,6 @@
       rebooted: "{{ _patch_rebooted | default(false) }}"
       timestamp: "{{ ansible_date_time.iso8601 }}"
   delegate_to: localhost
+  become: false
   when: patch_notify_method == "webhook"
   ignore_errors: true
