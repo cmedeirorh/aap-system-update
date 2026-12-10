@@ -27,7 +27,7 @@
         mode: "0644"
       become: false
       delegate_to: "{{ patch_report_db_host }}"
-      no_log: true
+#      no_log: true
 
     - name: DB Push | Execute SQL inside PostgreSQL container
       ansible.builtin.shell:
@@ -41,7 +41,7 @@
         XDG_RUNTIME_DIR: "/run/user/{{ _db_reporting_uid.stdout | trim }}"
       delegate_to: "{{ patch_report_db_host }}"
       changed_when: true
-      no_log: true
+#      no_log: true
 
     - name: DB Push | Remove SQL temp file
       ansible.builtin.file:
