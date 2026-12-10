@@ -191,7 +191,68 @@ controller_workflows:
     organization: "{{ aap_organization }}"
     inventory: "{{ default_inventory }}"
     ask_limit_on_launch: false
-    survey_enabled: false
+    survey_enabled: true
+    survey_spec:
+      name: "Report Server Setup Options"
+      description: "Credentials and TLS configuration for the report server deployment"
+      spec:
+        - question_name: PostgreSQL Password
+          question_description: "Password for the patchuser database account"
+          variable: report_db_password
+          type: password
+          default: ""
+          required: true
+          min: 8
+          max: 128
+
+        - question_name: Grafana Admin Password
+          question_description: "Password for the Grafana admin account"
+          variable: report_grafana_admin_password
+          type: password
+          default: ""
+          required: true
+          min: 8
+          max: 128
+
+        - question_name: Report Server Hostname
+          question_description: "Hostname or IP of the RHEL 9+ report node (must exist in the inventory)"
+          variable: report_server_hostname
+          type: text
+          default: "report.example.com"
+          required: true
+          min: 1
+          max: 253
+
+        - question_name: nginx Server Name
+          question_description: "FQDN for the nginx server_name directive (must match your Let's Encrypt cert)"
+          variable: report_nginx_server_name
+          type: text
+          default: "report.example.com"
+          required: true
+          min: 1
+          max: 253
+
+        - question_name: SSL Certificate (base64)
+          question_description: >-
+            Base64-encoded Let's Encrypt certificate chain (fullchain.pem).
+            Encode with: base64 fullchain.pem | tr -d '\n'
+          variable: report_nginx_ssl_cert
+          type: textarea
+          default: ""
+          required: true
+          min: 1
+          max: 65536
+
+        - question_name: SSL Private Key (base64)
+          question_description: >-
+            Base64-encoded Let's Encrypt private key (privkey.pem).
+            Encode with: base64 privkey.pem | tr -d '\n'
+          variable: report_nginx_ssl_key
+          type: textarea
+          default: ""
+          required: true
+          min: 1
+          max: 32768
 
     simplified_workflow_nodes:
 

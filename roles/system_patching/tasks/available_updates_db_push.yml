@@ -37,7 +37,7 @@
           ip_address: "{{ ansible_default_ipv4.address | default('') }}"
       register: _db_host_result
       delegate_to: "{{ patch_report_db_host }}"
-      no_log: false
+      no_log: true
 
     - name: Available Updates DB | Store host id
       ansible.builtin.set_fact:
@@ -59,7 +59,7 @@
           available_version: "{{ item.available_version }}"
       loop: "{{ _available_updates }}"
       delegate_to: "{{ patch_report_db_host }}"
-      no_log: false
+      no_log: true
       when: _available_updates | length > 0
 
   rescue:

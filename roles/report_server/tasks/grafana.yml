@@ -69,5 +69,7 @@
 
 - name: Grafana | Display access URL
   ansible.builtin.debug:
-    msg: "Grafana is available at http://{{ report_server_hostname }}:{{ report_grafana_port }}"
-  no_log: false
+    msg: >-
+      Grafana is available at
+      {% if report_nginx_enabled | bool %}https://{{ report_nginx_server_name }}
+      {% else %}http://{{ report_server_hostname }}:{{ report_grafana_port }}{% endif %}

@@ -27,6 +27,9 @@ report_allowed_db_sources: []    # e.g. ["192.168.1.10/32"]
 # Whether to open Grafana to the public interface (true) or only localhost (false)
 report_grafana_public: true
 
+# Hostname/IP of the report node — used in debug messages and DB config
+report_server_hostname: "{{ inventory_hostname }}"
+
 # nginx reverse proxy — terminates TLS on 443 and proxies to Grafana on localhost
 report_nginx_enabled: true
 report_nginx_server_name: "_"          # server_name in nginx config; set to your FQDN

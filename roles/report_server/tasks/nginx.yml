@@ -42,13 +42,14 @@
     owner: root
     group: root
     mode: "0644"
+  notify: Reload nginx
 
 - name: nginx | Allow nginx to connect to localhost (SELinux)
   ansible.posix.seboolean:
     name: httpd_can_network_connect
     state: true
     persistent: true
-  when: ansible_selinux.status == 'enabled'
+  when: ansible_selinux is mapping and ansible_selinux.status == 'enabled'
 
 - name: nginx | Test configuration
   ansible.builtin.command: nginx -t
@@ -60,8 +61,3 @@
     state: started
     enabled: true
     daemon_reload: true
-
-- name: nginx | Reload nginx to apply any config changes
-  ansible.builtin.systemd:
-    name: nginx
-    state: reloaded

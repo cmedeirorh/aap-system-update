@@ -89,7 +89,7 @@
   block:
     - name: Available Updates | zypper list-updates
       ansible.builtin.command:
-        cmd: zypper --non-interactive --quiet list-updates
+        cmd: zypper --non-interactive list-updates
       register: _zypper_updates
       changed_when: false
       failed_when: false
