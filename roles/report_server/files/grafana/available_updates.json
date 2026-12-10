@@ -1,15 +1,47 @@
 {
   "__inputs": [],
   "__requires": [
-    { "type": "grafana", "id": "grafana", "name": "Grafana", "version": "11.0.0" },
-    { "type": "datasource", "id": "postgres", "name": "PostgreSQL", "version": "1.0.0" },
-    { "type": "panel", "id": "stat", "name": "Stat", "version": "" },
-    { "type": "panel", "id": "timeseries", "name": "Time series", "version": "" },
-    { "type": "panel", "id": "table", "name": "Table", "version": "" },
-    { "type": "panel", "id": "barchart", "name": "Bar chart", "version": "" }
+    {
+      "type": "grafana",
+      "id": "grafana",
+      "name": "Grafana",
+      "version": "11.0.0"
+    },
+    {
+      "type": "datasource",
+      "id": "postgres",
+      "name": "PostgreSQL",
+      "version": "1.0.0"
+    },
+    {
+      "type": "panel",
+      "id": "stat",
+      "name": "Stat",
+      "version": ""
+    },
+    {
+      "type": "panel",
+      "id": "timeseries",
+      "name": "Time series",
+      "version": ""
+    },
+    {
+      "type": "panel",
+      "id": "table",
+      "name": "Table",
+      "version": ""
+    },
+    {
+      "type": "panel",
+      "id": "barchart",
+      "name": "Bar chart",
+      "version": ""
+    }
   ],
-  "annotations": { "list": [] },
-  "description": "Available package updates and linked CVEs per host — collected without making changes to managed nodes",
+  "annotations": {
+    "list": []
+  },
+  "description": "Available package updates and linked CVEs per host \u2014 collected without making changes to managed nodes",
   "editable": true,
   "fiscalYearStartMonth": 0,
   "graphTooltip": 1,
@@ -31,372 +63,1330 @@
   "panels": [
     {
       "collapsed": false,
-      "gridPos": { "h": 1, "w": 24, "x": 0, "y": 0 },
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 0
+      },
       "id": 10,
       "title": "Summary",
       "type": "row"
     },
     {
-      "datasource": { "type": "postgres", "uid": "patchdb" },
+      "datasource": {
+        "type": "postgres",
+        "uid": "patchdb"
+      },
       "fieldConfig": {
         "defaults": {
-          "color": { "mode": "thresholds" },
+          "color": {
+            "mode": "thresholds"
+          },
           "mappings": [],
-          "thresholds": { "mode": "absolute", "steps": [
-            { "color": "green", "value": null },
-            { "color": "yellow", "value": 50 },
-            { "color": "red", "value": 200 }
-          ]},
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "yellow",
+                "value": 50
+              },
+              {
+                "color": "red",
+                "value": 200
+              }
+            ]
+          },
           "unit": "short"
         },
         "overrides": []
       },
-      "gridPos": { "h": 4, "w": 6, "x": 0, "y": 1 },
+      "gridPos": {
+        "h": 4,
+        "w": 6,
+        "x": 0,
+        "y": 1
+      },
       "id": 1,
       "options": {
-        "colorMode": "background", "graphMode": "none", "justifyMode": "center",
+        "colorMode": "background",
+        "graphMode": "none",
+        "justifyMode": "center",
         "orientation": "auto",
-        "reduceOptions": { "calcs": ["lastNotNull"], "fields": "", "values": false },
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
         "textMode": "auto"
       },
-      "targets": [{
-        "datasource": { "type": "postgres", "uid": "patchdb" },
-        "format": "table", "rawQuery": true,
-        "rawSql": "WITH latest_scans AS (\n  SELECT host_id, MAX(scanned_at) AS latest_scan FROM available_updates GROUP BY host_id\n)\nSELECT COUNT(a.id) AS \"Total Pending Packages\"\nFROM available_updates a\nJOIN latest_scans l ON a.host_id = l.host_id AND a.scanned_at = l.latest_scan",
-        "refId": "A"
-      }],
+      "targets": [
+        {
+          "datasource": {
+            "type": "postgres",
+            "uid": "patchdb"
+          },
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "WITH latest_scans AS (\n  SELECT host_id, MAX(scanned_at) AS latest_scan FROM available_updates GROUP BY host_id\n)\nSELECT COUNT(a.id) AS \"Total Pending Packages\"\nFROM available_updates a\nJOIN latest_scans l ON a.host_id = l.host_id AND a.scanned_at = l.latest_scan",
+          "refId": "A"
+        }
+      ],
       "title": "Total Pending Packages",
       "type": "stat"
     },
     {
-      "datasource": { "type": "postgres", "uid": "patchdb" },
+      "datasource": {
+        "type": "postgres",
+        "uid": "patchdb"
+      },
       "fieldConfig": {
         "defaults": {
-          "color": { "mode": "thresholds" },
+          "color": {
+            "mode": "thresholds"
+          },
           "mappings": [],
-          "thresholds": { "mode": "absolute", "steps": [
-            { "color": "green", "value": null },
-            { "color": "yellow", "value": 5 },
-            { "color": "red", "value": 20 }
-          ]},
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "yellow",
+                "value": 5
+              },
+              {
+                "color": "red",
+                "value": 20
+              }
+            ]
+          },
           "unit": "short"
         },
         "overrides": []
       },
-      "gridPos": { "h": 4, "w": 6, "x": 6, "y": 1 },
+      "gridPos": {
+        "h": 4,
+        "w": 6,
+        "x": 6,
+        "y": 1
+      },
       "id": 2,
       "options": {
-        "colorMode": "background", "graphMode": "none", "justifyMode": "center",
+        "colorMode": "background",
+        "graphMode": "none",
+        "justifyMode": "center",
         "orientation": "auto",
-        "reduceOptions": { "calcs": ["lastNotNull"], "fields": "", "values": false },
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
         "textMode": "auto"
       },
-      "targets": [{
-        "datasource": { "type": "postgres", "uid": "patchdb" },
-        "format": "table", "rawQuery": true,
-        "rawSql": "WITH latest_scans AS (\n  SELECT host_id, MAX(scanned_at) AS latest_scan FROM available_updates GROUP BY host_id\n)\nSELECT COUNT(DISTINCT a.host_id) AS \"Hosts with Pending Updates\"\nFROM available_updates a\nJOIN latest_scans l ON a.host_id = l.host_id AND a.scanned_at = l.latest_scan",
-        "refId": "A"
-      }],
+      "targets": [
+        {
+          "datasource": {
+            "type": "postgres",
+            "uid": "patchdb"
+          },
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "WITH latest_scans AS (\n  SELECT host_id, MAX(scanned_at) AS latest_scan FROM available_updates GROUP BY host_id\n)\nSELECT COUNT(DISTINCT a.host_id) AS \"Hosts with Pending Updates\"\nFROM available_updates a\nJOIN latest_scans l ON a.host_id = l.host_id AND a.scanned_at = l.latest_scan",
+          "refId": "A"
+        }
+      ],
       "title": "Hosts with Pending Updates",
       "type": "stat"
     },
     {
-      "datasource": { "type": "postgres", "uid": "patchdb" },
+      "datasource": {
+        "type": "postgres",
+        "uid": "patchdb"
+      },
       "fieldConfig": {
         "defaults": {
-          "color": { "mode": "thresholds" },
+          "color": {
+            "mode": "thresholds"
+          },
           "mappings": [],
-          "thresholds": { "mode": "absolute", "steps": [
-            { "color": "green", "value": null },
-            { "color": "yellow", "value": 10 },
-            { "color": "red", "value": 50 }
-          ]},
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "yellow",
+                "value": 10
+              },
+              {
+                "color": "red",
+                "value": 50
+              }
+            ]
+          },
           "unit": "short"
         },
         "overrides": []
       },
-      "gridPos": { "h": 4, "w": 6, "x": 12, "y": 1 },
+      "gridPos": {
+        "h": 4,
+        "w": 6,
+        "x": 12,
+        "y": 1
+      },
       "id": 3,
       "options": {
-        "colorMode": "background", "graphMode": "none", "justifyMode": "center",
+        "colorMode": "background",
+        "graphMode": "none",
+        "justifyMode": "center",
         "orientation": "auto",
-        "reduceOptions": { "calcs": ["lastNotNull"], "fields": "", "values": false },
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
         "textMode": "auto"
       },
-      "targets": [{
-        "datasource": { "type": "postgres", "uid": "patchdb" },
-        "format": "table", "rawQuery": true,
-        "rawSql": "WITH latest_scans AS (\n  SELECT host_id, MAX(scanned_at) AS latest_scan FROM available_update_cves GROUP BY host_id\n)\nSELECT COUNT(DISTINCT c.cve_id) AS \"Unique CVEs\"\nFROM available_update_cves c\nJOIN latest_scans l ON c.host_id = l.host_id AND c.scanned_at = l.latest_scan",
-        "refId": "A"
-      }],
+      "targets": [
+        {
+          "datasource": {
+            "type": "postgres",
+            "uid": "patchdb"
+          },
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "WITH latest_scans AS (\n  SELECT host_id, MAX(scanned_at) AS latest_scan FROM available_update_cves GROUP BY host_id\n)\nSELECT COUNT(DISTINCT c.cve_id) AS \"Unique CVEs\"\nFROM available_update_cves c\nJOIN latest_scans l ON c.host_id = l.host_id AND c.scanned_at = l.latest_scan",
+          "refId": "A"
+        }
+      ],
       "title": "Unique CVEs",
       "type": "stat"
     },
     {
-      "datasource": { "type": "postgres", "uid": "patchdb" },
+      "datasource": {
+        "type": "postgres",
+        "uid": "patchdb"
+      },
       "fieldConfig": {
         "defaults": {
-          "color": { "mode": "thresholds" },
+          "color": {
+            "mode": "thresholds"
+          },
           "mappings": [],
-          "thresholds": { "mode": "absolute", "steps": [
-            { "color": "green", "value": null },
-            { "color": "orange", "value": 1 },
-            { "color": "red", "value": 5 }
-          ]},
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 1
+              },
+              {
+                "color": "red",
+                "value": 5
+              }
+            ]
+          },
           "unit": "short"
         },
         "overrides": []
       },
-      "gridPos": { "h": 4, "w": 6, "x": 18, "y": 1 },
+      "gridPos": {
+        "h": 4,
+        "w": 6,
+        "x": 18,
+        "y": 1
+      },
       "id": 4,
       "options": {
-        "colorMode": "background", "graphMode": "none", "justifyMode": "center",
+        "colorMode": "background",
+        "graphMode": "none",
+        "justifyMode": "center",
         "orientation": "auto",
-        "reduceOptions": { "calcs": ["lastNotNull"], "fields": "", "values": false },
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
         "textMode": "auto"
       },
-      "targets": [{
-        "datasource": { "type": "postgres", "uid": "patchdb" },
-        "format": "table", "rawQuery": true,
-        "rawSql": "WITH latest_scans AS (\n  SELECT host_id, MAX(scanned_at) AS latest_scan FROM available_update_cves GROUP BY host_id\n)\nSELECT COUNT(DISTINCT c.cve_id) AS \"Critical / Important CVEs\"\nFROM available_update_cves c\nJOIN latest_scans l ON c.host_id = l.host_id AND c.scanned_at = l.latest_scan\nWHERE c.severity IN ('Critical','Important')",
-        "refId": "A"
-      }],
+      "targets": [
+        {
+          "datasource": {
+            "type": "postgres",
+            "uid": "patchdb"
+          },
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "WITH latest_scans AS (\n  SELECT host_id, MAX(scanned_at) AS latest_scan FROM available_update_cves GROUP BY host_id\n)\nSELECT COUNT(DISTINCT c.cve_id) AS \"Critical / Important CVEs\"\nFROM available_update_cves c\nJOIN latest_scans l ON c.host_id = l.host_id AND c.scanned_at = l.latest_scan\nWHERE c.severity IN ('Critical','Important')",
+          "refId": "A"
+        }
+      ],
       "title": "Critical / Important CVEs",
       "type": "stat"
     },
     {
       "collapsed": false,
-      "gridPos": { "h": 1, "w": 24, "x": 0, "y": 5 },
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 5
+      },
       "id": 20,
       "title": "Managed Nodes",
       "type": "row"
     },
     {
-      "datasource": { "type": "postgres", "uid": "patchdb" },
+      "datasource": {
+        "type": "postgres",
+        "uid": "patchdb"
+      },
       "fieldConfig": {
-        "defaults": { "custom": { "align": "left", "displayMode": "auto" } },
+        "defaults": {
+          "custom": {
+            "align": "left",
+            "displayMode": "auto"
+          }
+        },
         "overrides": [
           {
-            "matcher": { "id": "byName", "options": "hostname" },
+            "matcher": {
+              "id": "byName",
+              "options": "hostname"
+            },
             "properties": [
-              { "id": "custom.width", "value": 200 },
+              {
+                "id": "custom.width",
+                "value": 200
+              },
               {
                 "id": "links",
-                "value": [{
-                  "title": "Host Detail",
-                  "url": "/d/host-detail/host-detail?var-hostname=${__data.fields.hostname}",
-                  "targetBlank": false
-                }]
+                "value": [
+                  {
+                    "title": "Host Detail",
+                    "url": "/d/host-detail/host-detail?var-hostname=${__data.fields.hostname}",
+                    "targetBlank": false
+                  }
+                ]
               }
             ]
           },
-          { "matcher": { "id": "byName", "options": "critical_cves" },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "critical_cves"
+            },
             "properties": [
-              { "id": "custom.displayMode", "value": "color-background" },
-              { "id": "thresholds", "value": { "mode": "absolute", "steps": [
-                { "color": "transparent", "value": null },
-                { "color": "red", "value": 1 }
-              ]}}
+              {
+                "id": "custom.displayMode",
+                "value": "color-background"
+              },
+              {
+                "id": "thresholds",
+                "value": {
+                  "mode": "absolute",
+                  "steps": [
+                    {
+                      "color": "transparent",
+                      "value": null
+                    },
+                    {
+                      "color": "red",
+                      "value": 1
+                    }
+                  ]
+                }
+              }
             ]
           },
-          { "matcher": { "id": "byName", "options": "important_cves" },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "important_cves"
+            },
             "properties": [
-              { "id": "custom.displayMode", "value": "color-background" },
-              { "id": "thresholds", "value": { "mode": "absolute", "steps": [
-                { "color": "transparent", "value": null },
-                { "color": "orange", "value": 1 }
-              ]}}
+              {
+                "id": "custom.displayMode",
+                "value": "color-background"
+              },
+              {
+                "id": "thresholds",
+                "value": {
+                  "mode": "absolute",
+                  "steps": [
+                    {
+                      "color": "transparent",
+                      "value": null
+                    },
+                    {
+                      "color": "orange",
+                      "value": 1
+                    }
+                  ]
+                }
+              }
             ]
           }
         ]
       },
-      "gridPos": { "h": 10, "w": 24, "x": 0, "y": 6 },
+      "gridPos": {
+        "h": 10,
+        "w": 24,
+        "x": 0,
+        "y": 6
+      },
       "id": 21,
       "options": {
-        "footer": { "enablePagination": true },
+        "footer": {
+          "enablePagination": true
+        },
         "showHeader": true,
-        "sortBy": [{ "desc": true, "displayName": "critical_cves" }]
+        "sortBy": [
+          {
+            "desc": true,
+            "displayName": "critical_cves"
+          }
+        ]
       },
-      "targets": [{
-        "datasource": { "type": "postgres", "uid": "patchdb" },
-        "format": "table", "rawQuery": true,
-        "rawSql": "WITH latest_au AS (\n  SELECT host_id, MAX(scanned_at) AS latest_scan FROM available_updates GROUP BY host_id\n),\nlatest_cve AS (\n  SELECT host_id, MAX(scanned_at) AS latest_scan FROM available_update_cves GROUP BY host_id\n)\nSELECT\n  ph.hostname,\n  ph.distribution || ' ' || ph.distribution_version AS os,\n  COALESCE(COUNT(DISTINCT au.id), 0) AS pending_packages,\n  COALESCE(COUNT(DISTINCT CASE WHEN c.severity = 'Critical'  THEN c.cve_id END), 0) AS critical_cves,\n  COALESCE(COUNT(DISTINCT CASE WHEN c.severity = 'Important' THEN c.cve_id END), 0) AS important_cves,\n  COALESCE(COUNT(DISTINCT CASE WHEN c.severity = 'Moderate'  THEN c.cve_id END), 0) AS moderate_cves,\n  COALESCE(COUNT(DISTINCT CASE WHEN c.severity NOT IN ('Critical','Important','Moderate') AND c.cve_id IS NOT NULL THEN c.cve_id END), 0) AS other_cves,\n  GREATEST(lau.latest_scan, lc.latest_scan) AS last_scan\nFROM patch_hosts ph\nLEFT JOIN latest_au lau ON ph.id = lau.host_id\nLEFT JOIN available_updates au ON ph.id = au.host_id AND au.scanned_at = lau.latest_scan\nLEFT JOIN latest_cve lc ON ph.id = lc.host_id\nLEFT JOIN available_update_cves c ON ph.id = c.host_id AND c.scanned_at = lc.latest_scan\nGROUP BY ph.hostname, ph.distribution, ph.distribution_version, lau.latest_scan, lc.latest_scan\nORDER BY critical_cves DESC, important_cves DESC, ph.hostname",
-        "refId": "A"
-      }],
-      "title": "Managed Nodes — click hostname for host detail",
+      "targets": [
+        {
+          "datasource": {
+            "type": "postgres",
+            "uid": "patchdb"
+          },
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "WITH latest_au AS (\n  SELECT host_id, MAX(scanned_at) AS latest_scan FROM available_updates GROUP BY host_id\n),\nlatest_cve AS (\n  SELECT host_id, MAX(scanned_at) AS latest_scan FROM available_update_cves GROUP BY host_id\n)\nSELECT\n  ph.hostname,\n  ph.distribution || ' ' || ph.distribution_version AS os,\n  COALESCE(COUNT(DISTINCT au.id), 0) AS pending_packages,\n  COALESCE(COUNT(DISTINCT CASE WHEN c.severity = 'Critical'  THEN c.cve_id END), 0) AS critical_cves,\n  COALESCE(COUNT(DISTINCT CASE WHEN c.severity = 'Important' THEN c.cve_id END), 0) AS important_cves,\n  COALESCE(COUNT(DISTINCT CASE WHEN c.severity = 'Moderate'  THEN c.cve_id END), 0) AS moderate_cves,\n  COALESCE(COUNT(DISTINCT CASE WHEN c.severity NOT IN ('Critical','Important','Moderate') AND c.cve_id IS NOT NULL THEN c.cve_id END), 0) AS other_cves,\n  GREATEST(lau.latest_scan, lc.latest_scan) AS last_scan\nFROM patch_hosts ph\nLEFT JOIN latest_au lau ON ph.id = lau.host_id\nLEFT JOIN available_updates au ON ph.id = au.host_id AND au.scanned_at = lau.latest_scan\nLEFT JOIN latest_cve lc ON ph.id = lc.host_id\nLEFT JOIN available_update_cves c ON ph.id = c.host_id AND c.scanned_at = lc.latest_scan\nGROUP BY ph.hostname, ph.distribution, ph.distribution_version, lau.latest_scan, lc.latest_scan\nORDER BY critical_cves DESC, important_cves DESC, ph.hostname",
+          "refId": "A"
+        }
+      ],
+      "title": "Managed Nodes \u2014 click hostname for host detail",
       "type": "table"
     },
     {
       "collapsed": false,
-      "gridPos": { "h": 1, "w": 24, "x": 0, "y": 16 },
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 16
+      },
       "id": 30,
       "title": "CVE Risk",
       "type": "row"
     },
     {
-      "datasource": { "type": "postgres", "uid": "patchdb" },
-      "fieldConfig": {
-        "defaults": { "color": { "mode": "palette-classic" }, "unit": "short" },
-        "overrides": [
-          { "matcher": { "id": "byName", "options": "Critical" },
-            "properties": [{ "id": "color", "value": { "fixedColor": "red", "mode": "fixed" } }] },
-          { "matcher": { "id": "byName", "options": "Important" },
-            "properties": [{ "id": "color", "value": { "fixedColor": "orange", "mode": "fixed" } }] },
-          { "matcher": { "id": "byName", "options": "Moderate" },
-            "properties": [{ "id": "color", "value": { "fixedColor": "yellow", "mode": "fixed" } }] },
-          { "matcher": { "id": "byName", "options": "Low" },
-            "properties": [{ "id": "color", "value": { "fixedColor": "blue", "mode": "fixed" } }] }
-        ]
+      "datasource": {
+        "type": "postgres",
+        "uid": "patchdb"
       },
-      "gridPos": { "h": 8, "w": 8, "x": 0, "y": 17 },
-      "id": 31,
-      "options": {
-        "barRadius": 0.1, "barWidth": 0.7, "groupWidth": 0.7,
-        "legend": { "displayMode": "list", "placement": "bottom" },
-        "orientation": "auto", "tooltip": { "mode": "single", "sort": "none" },
-        "xTickLabelRotation": 0, "xTickLabelSpacing": 0
-      },
-      "targets": [{
-        "datasource": { "type": "postgres", "uid": "patchdb" },
-        "format": "table", "rawQuery": true,
-        "rawSql": "WITH latest_scans AS (\n  SELECT host_id, MAX(scanned_at) AS latest_scan FROM available_update_cves GROUP BY host_id\n)\nSELECT\n  COALESCE(c.severity, 'Unknown') AS severity,\n  COUNT(DISTINCT c.cve_id) AS cve_count\nFROM available_update_cves c\nJOIN latest_scans l ON c.host_id = l.host_id AND c.scanned_at = l.latest_scan\nGROUP BY c.severity\nORDER BY CASE c.severity WHEN 'Critical' THEN 1 WHEN 'Important' THEN 2 WHEN 'Moderate' THEN 3 WHEN 'Low' THEN 4 ELSE 5 END",
-        "refId": "A"
-      }],
-      "title": "CVEs by Severity",
-      "type": "barchart"
-    },
-    {
-      "datasource": { "type": "postgres", "uid": "patchdb" },
       "fieldConfig": {
-        "defaults": { "custom": { "align": "left", "displayMode": "auto" } },
+        "defaults": {
+          "color": {
+            "mode": "palette-classic"
+          },
+          "unit": "short"
+        },
         "overrides": [
           {
-            "matcher": { "id": "byName", "options": "cve_id" },
+            "matcher": {
+              "id": "byName",
+              "options": "Critical"
+            },
             "properties": [
-              { "id": "custom.width", "value": 160 },
               {
-                "id": "links",
-                "value": [{
-                  "title": "Red Hat CVE",
-                  "url": "https://access.redhat.com/security/cve/${__data.fields.cve_id}",
-                  "targetBlank": true
-                }, {
-                  "title": "NVD",
-                  "url": "https://nvd.nist.gov/vuln/detail/${__data.fields.cve_id}",
-                  "targetBlank": true
-                }]
+                "id": "color",
+                "value": {
+                  "fixedColor": "red",
+                  "mode": "fixed"
+                }
               }
             ]
           },
           {
-            "matcher": { "id": "byName", "options": "errata_id" },
+            "matcher": {
+              "id": "byName",
+              "options": "Important"
+            },
             "properties": [
-              { "id": "custom.width", "value": 180 },
               {
-                "id": "links",
-                "value": [{
-                  "title": "Red Hat Errata",
-                  "url": "https://access.redhat.com/errata/${__data.fields.errata_id}",
-                  "targetBlank": true
-                }]
+                "id": "color",
+                "value": {
+                  "fixedColor": "orange",
+                  "mode": "fixed"
+                }
               }
             ]
           },
           {
-            "matcher": { "id": "byName", "options": "severity" },
+            "matcher": {
+              "id": "byName",
+              "options": "Moderate"
+            },
             "properties": [
-              { "id": "custom.width", "value": 110 },
-              { "id": "custom.displayMode", "value": "color-background" },
-              { "id": "mappings", "value": [
-                { "type": "value", "options": { "Critical":  { "color": "red",    "index": 0 } } },
-                { "type": "value", "options": { "Important": { "color": "orange", "index": 1 } } },
-                { "type": "value", "options": { "Moderate":  { "color": "yellow", "index": 2 } } },
-                { "type": "value", "options": { "Low":       { "color": "blue",   "index": 3 } } }
-              ]}
+              {
+                "id": "color",
+                "value": {
+                  "fixedColor": "yellow",
+                  "mode": "fixed"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Low"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "fixedColor": "blue",
+                  "mode": "fixed"
+                }
+              }
             ]
           }
         ]
       },
-      "gridPos": { "h": 8, "w": 16, "x": 8, "y": 17 },
+      "gridPos": {
+        "h": 8,
+        "w": 8,
+        "x": 0,
+        "y": 17
+      },
+      "id": 31,
+      "options": {
+        "barRadius": 0.1,
+        "barWidth": 0.7,
+        "groupWidth": 0.7,
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "orientation": "auto",
+        "tooltip": {
+          "mode": "single",
+          "sort": "none"
+        },
+        "xTickLabelRotation": 0,
+        "xTickLabelSpacing": 0
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "postgres",
+            "uid": "patchdb"
+          },
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "WITH latest_scans AS (\n  SELECT host_id, MAX(scanned_at) AS latest_scan FROM available_update_cves GROUP BY host_id\n)\nSELECT\n  COALESCE(c.severity, 'Unknown') AS severity,\n  COUNT(DISTINCT c.cve_id) AS cve_count\nFROM available_update_cves c\nJOIN latest_scans l ON c.host_id = l.host_id AND c.scanned_at = l.latest_scan\nGROUP BY c.severity\nORDER BY CASE c.severity WHEN 'Critical' THEN 1 WHEN 'Important' THEN 2 WHEN 'Moderate' THEN 3 WHEN 'Low' THEN 4 ELSE 5 END",
+          "refId": "A"
+        }
+      ],
+      "title": "CVEs by Severity",
+      "type": "barchart"
+    },
+    {
+      "datasource": {
+        "type": "postgres",
+        "uid": "patchdb"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "align": "left",
+            "displayMode": "auto"
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "cve_id"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 160
+              },
+              {
+                "id": "links",
+                "value": [
+                  {
+                    "title": "Red Hat CVE",
+                    "url": "https://access.redhat.com/security/cve/${__data.fields.cve_id}",
+                    "targetBlank": true
+                  },
+                  {
+                    "title": "NVD",
+                    "url": "https://nvd.nist.gov/vuln/detail/${__data.fields.cve_id}",
+                    "targetBlank": true
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "errata_id"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 180
+              },
+              {
+                "id": "links",
+                "value": [
+                  {
+                    "title": "Red Hat Errata",
+                    "url": "https://access.redhat.com/errata/${__data.fields.errata_id}",
+                    "targetBlank": true
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "severity"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 110
+              },
+              {
+                "id": "custom.displayMode",
+                "value": "color-background"
+              },
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "Critical": {
+                        "color": "red",
+                        "index": 0
+                      }
+                    }
+                  },
+                  {
+                    "type": "value",
+                    "options": {
+                      "Important": {
+                        "color": "orange",
+                        "index": 1
+                      }
+                    }
+                  },
+                  {
+                    "type": "value",
+                    "options": {
+                      "Moderate": {
+                        "color": "yellow",
+                        "index": 2
+                      }
+                    }
+                  },
+                  {
+                    "type": "value",
+                    "options": {
+                      "Low": {
+                        "color": "blue",
+                        "index": 3
+                      }
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 16,
+        "x": 8,
+        "y": 17
+      },
       "id": 32,
       "options": {
-        "footer": { "enablePagination": true },
+        "footer": {
+          "enablePagination": true
+        },
         "showHeader": true,
-        "sortBy": [{ "desc": false, "displayName": "severity" }]
+        "sortBy": [
+          {
+            "desc": false,
+            "displayName": "severity"
+          }
+        ]
       },
-      "targets": [{
-        "datasource": { "type": "postgres", "uid": "patchdb" },
-        "format": "table", "rawQuery": true,
-        "rawSql": "WITH latest_scans AS (\n  SELECT host_id, MAX(scanned_at) AS latest_scan FROM available_update_cves GROUP BY host_id\n)\nSELECT\n  c.cve_id,\n  COALESCE(c.severity, 'Unknown') AS severity,\n  NULLIF(c.errata_id, '') AS errata_id,\n  c.package_name,\n  COUNT(DISTINCT c.host_id) AS affected_hosts\nFROM available_update_cves c\nJOIN latest_scans l ON c.host_id = l.host_id AND c.scanned_at = l.latest_scan\nGROUP BY c.cve_id, c.severity, c.errata_id, c.package_name\nORDER BY\n  CASE c.severity WHEN 'Critical' THEN 1 WHEN 'Important' THEN 2 WHEN 'Moderate' THEN 3 WHEN 'Low' THEN 4 ELSE 5 END,\n  c.cve_id",
-        "refId": "A"
-      }],
-      "title": "CVE Details — click CVE ID or Errata for official advisories",
+      "targets": [
+        {
+          "datasource": {
+            "type": "postgres",
+            "uid": "patchdb"
+          },
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "WITH latest_scans AS (\n  SELECT host_id, MAX(scanned_at) AS latest_scan FROM available_update_cves GROUP BY host_id\n)\nSELECT\n  c.cve_id,\n  COALESCE(c.severity, 'Unknown') AS severity,\n  NULLIF(c.errata_id, '') AS errata_id,\n  c.package_name,\n  COUNT(DISTINCT c.host_id) AS affected_hosts\nFROM available_update_cves c\nJOIN latest_scans l ON c.host_id = l.host_id AND c.scanned_at = l.latest_scan\nGROUP BY c.cve_id, c.severity, c.errata_id, c.package_name\nORDER BY\n  CASE c.severity WHEN 'Critical' THEN 1 WHEN 'Important' THEN 2 WHEN 'Moderate' THEN 3 WHEN 'Low' THEN 4 ELSE 5 END,\n  c.cve_id",
+          "refId": "A"
+        }
+      ],
+      "title": "CVE Details \u2014 click CVE ID or Errata for official advisories",
       "type": "table"
     },
     {
       "collapsed": false,
-      "gridPos": { "h": 1, "w": 24, "x": 0, "y": 25 },
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 25
+      },
       "id": 40,
       "title": "Package Analysis",
       "type": "row"
     },
     {
-      "datasource": { "type": "postgres", "uid": "patchdb" },
+      "datasource": {
+        "type": "postgres",
+        "uid": "patchdb"
+      },
       "fieldConfig": {
-        "defaults": { "color": { "mode": "palette-classic" }, "unit": "short" },
+        "defaults": {
+          "color": {
+            "mode": "palette-classic"
+          },
+          "unit": "short"
+        },
         "overrides": []
       },
-      "gridPos": { "h": 10, "w": 12, "x": 0, "y": 26 },
+      "gridPos": {
+        "h": 10,
+        "w": 12,
+        "x": 0,
+        "y": 26
+      },
       "id": 41,
       "options": {
-        "barRadius": 0.1, "barWidth": 0.7,
-        "legend": { "displayMode": "hidden" },
+        "barRadius": 0.1,
+        "barWidth": 0.7,
+        "legend": {
+          "displayMode": "hidden"
+        },
         "orientation": "horizontal",
-        "tooltip": { "mode": "single" },
+        "tooltip": {
+          "mode": "single"
+        },
         "xTickLabelRotation": 0
       },
-      "targets": [{
-        "datasource": { "type": "postgres", "uid": "patchdb" },
-        "format": "table", "rawQuery": true,
-        "rawSql": "WITH latest_scans AS (\n  SELECT host_id, MAX(scanned_at) AS latest_scan FROM available_updates GROUP BY host_id\n)\nSELECT\n  a.package_name,\n  COUNT(DISTINCT a.host_id) AS host_count\nFROM available_updates a\nJOIN latest_scans l ON a.host_id = l.host_id AND a.scanned_at = l.latest_scan\nGROUP BY a.package_name\nORDER BY host_count DESC\nLIMIT 20",
-        "refId": "A"
-      }],
+      "targets": [
+        {
+          "datasource": {
+            "type": "postgres",
+            "uid": "patchdb"
+          },
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "WITH latest_scans AS (\n  SELECT host_id, MAX(scanned_at) AS latest_scan FROM available_updates GROUP BY host_id\n)\nSELECT\n  a.package_name,\n  COUNT(DISTINCT a.host_id) AS host_count\nFROM available_updates a\nJOIN latest_scans l ON a.host_id = l.host_id AND a.scanned_at = l.latest_scan\nGROUP BY a.package_name\nORDER BY host_count DESC\nLIMIT 20",
+          "refId": "A"
+        }
+      ],
       "title": "Top 20 Packages by Affected Hosts",
       "type": "barchart"
     },
     {
-      "datasource": { "type": "postgres", "uid": "patchdb" },
+      "datasource": {
+        "type": "postgres",
+        "uid": "patchdb"
+      },
       "fieldConfig": {
-        "defaults": { "custom": { "align": "left", "displayMode": "auto" } },
+        "defaults": {
+          "custom": {
+            "align": "left",
+            "displayMode": "auto"
+          }
+        },
         "overrides": [
           {
-            "matcher": { "id": "byName", "options": "cve_ids" },
-            "properties": [{ "id": "custom.width", "value": 300 }]
+            "matcher": {
+              "id": "byName",
+              "options": "cve_ids"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 300
+              }
+            ]
           }
         ]
       },
-      "gridPos": { "h": 10, "w": 12, "x": 12, "y": 26 },
+      "gridPos": {
+        "h": 10,
+        "w": 12,
+        "x": 12,
+        "y": 26
+      },
       "id": 42,
       "options": {
-        "footer": { "enablePagination": true },
+        "footer": {
+          "enablePagination": true
+        },
         "showHeader": true,
-        "sortBy": [{ "desc": true, "displayName": "affected_hosts" }]
+        "sortBy": [
+          {
+            "desc": true,
+            "displayName": "affected_hosts"
+          }
+        ]
       },
-      "targets": [{
-        "datasource": { "type": "postgres", "uid": "patchdb" },
-        "format": "table", "rawQuery": true,
-        "rawSql": "WITH latest_au AS (\n  SELECT host_id, MAX(scanned_at) AS latest_scan FROM available_updates GROUP BY host_id\n),\nlatest_cve AS (\n  SELECT host_id, MAX(scanned_at) AS latest_scan FROM available_update_cves GROUP BY host_id\n)\nSELECT\n  a.package_name,\n  a.available_version,\n  COUNT(DISTINCT a.host_id) AS affected_hosts,\n  NULLIF(STRING_AGG(DISTINCT c.cve_id, ', ' ORDER BY c.cve_id), '') AS cve_ids,\n  NULLIF(STRING_AGG(DISTINCT NULLIF(c.errata_id,''), ', '), '') AS errata_ids\nFROM available_updates a\nJOIN latest_au lau ON a.host_id = lau.host_id AND a.scanned_at = lau.latest_scan\nLEFT JOIN latest_cve lc ON a.host_id = lc.host_id\nLEFT JOIN available_update_cves c ON a.host_id = c.host_id\n  AND a.package_name = c.package_name\n  AND c.scanned_at = lc.latest_scan\nGROUP BY a.package_name, a.available_version\nORDER BY affected_hosts DESC",
-        "refId": "A"
-      }],
+      "targets": [
+        {
+          "datasource": {
+            "type": "postgres",
+            "uid": "patchdb"
+          },
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "WITH latest_au AS (\n  SELECT host_id, MAX(scanned_at) AS latest_scan FROM available_updates GROUP BY host_id\n),\nlatest_cve AS (\n  SELECT host_id, MAX(scanned_at) AS latest_scan FROM available_update_cves GROUP BY host_id\n)\nSELECT\n  a.package_name,\n  a.available_version,\n  COUNT(DISTINCT a.host_id) AS affected_hosts,\n  NULLIF(STRING_AGG(DISTINCT c.cve_id, ', ' ORDER BY c.cve_id), '') AS cve_ids,\n  NULLIF(STRING_AGG(DISTINCT NULLIF(c.errata_id,''), ', '), '') AS errata_ids\nFROM available_updates a\nJOIN latest_au lau ON a.host_id = lau.host_id AND a.scanned_at = lau.latest_scan\nLEFT JOIN latest_cve lc ON a.host_id = lc.host_id\nLEFT JOIN available_update_cves c ON a.host_id = c.host_id\n  AND a.package_name = c.package_name\n  AND c.scanned_at = lc.latest_scan\nGROUP BY a.package_name, a.available_version\nORDER BY affected_hosts DESC",
+          "refId": "A"
+        }
+      ],
       "title": "Full Package List with CVEs",
+      "type": "table"
+    },
+    {
+      "collapsed": false,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 36
+      },
+      "id": 50,
+      "title": "Trends & Coverage",
+      "type": "row"
+    },
+    {
+      "datasource": {
+        "type": "postgres",
+        "uid": "patchdb"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "lineWidth": 2,
+            "fillOpacity": 10,
+            "spanNulls": true,
+            "lineInterpolation": "smooth"
+          },
+          "unit": "short"
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Critical"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "red"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Important"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "orange"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Moderate"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "yellow"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Low"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "blue"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "gridPos": {
+        "h": 10,
+        "w": 14,
+        "x": 0,
+        "y": 37
+      },
+      "id": 51,
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "postgres",
+            "uid": "patchdb"
+          },
+          "format": "time_series",
+          "rawQuery": true,
+          "rawSql": "SELECT\n  DATE_TRUNC('day', pr.started_at) AS time,\n  cf.severity AS metric,\n  COUNT(DISTINCT cf.host_id::text || '::' || cf.cve_id) AS value\nFROM cve_findings cf\nJOIN patch_runs pr ON cf.run_id = pr.id\nWHERE cf.scan_phase = 'pre'\nGROUP BY 1, 2\nORDER BY 1",
+          "refId": "A"
+        }
+      ],
+      "title": "CVE Exposure Trend \u2014 pre-patch scans by severity",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {
+        "type": "postgres",
+        "uid": "patchdb"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "palette-classic"
+          },
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 10,
+        "w": 10,
+        "x": 14,
+        "y": 37
+      },
+      "id": 52,
+      "options": {
+        "barRadius": 0.05,
+        "barWidth": 0.7,
+        "groupWidth": 0.7,
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "orientation": "horizontal",
+        "showValue": "auto",
+        "tooltip": {
+          "mode": "single",
+          "sort": "none"
+        },
+        "xTickLabelRotation": 0,
+        "xTickLabelSpacing": 100
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "postgres",
+            "uid": "patchdb"
+          },
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT\n  ph.os_family AS \"OS Family\",\n  COUNT(DISTINCT ph.id) AS \"Hosts\",\n  COUNT(DISTINCT auc.cve_id) AS \"Unique CVEs\"\nFROM patch_hosts ph\nLEFT JOIN available_update_cves auc ON ph.id = auc.host_id\nGROUP BY ph.os_family\nORDER BY \"Hosts\" DESC",
+          "refId": "A"
+        }
+      ],
+      "title": "Hosts & CVEs by OS Family",
+      "type": "barchart"
+    },
+    {
+      "collapsed": false,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 47
+      },
+      "id": 53,
+      "title": "Data Freshness",
+      "type": "row"
+    },
+    {
+      "datasource": {
+        "type": "postgres",
+        "uid": "patchdb"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "red",
+                "value": null
+              },
+              {
+                "color": "yellow",
+                "value": 1
+              },
+              {
+                "color": "green",
+                "value": 1
+              }
+            ]
+          },
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 4,
+        "w": 6,
+        "x": 0,
+        "y": 48
+      },
+      "id": 54,
+      "options": {
+        "colorMode": "background",
+        "graphMode": "none",
+        "justifyMode": "center",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "textMode": "auto"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "postgres",
+            "uid": "patchdb"
+          },
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT COUNT(*) AS \"Scanned (7d)\" FROM patch_hosts WHERE last_seen >= NOW() - INTERVAL '7 days'",
+          "refId": "A"
+        }
+      ],
+      "title": "Hosts Scanned (last 7d)",
+      "type": "stat"
+    },
+    {
+      "datasource": {
+        "type": "postgres",
+        "uid": "patchdb"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "yellow",
+                "value": 1
+              },
+              {
+                "color": "red",
+                "value": 5
+              }
+            ]
+          },
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 4,
+        "w": 6,
+        "x": 6,
+        "y": 48
+      },
+      "id": 55,
+      "options": {
+        "colorMode": "background",
+        "graphMode": "none",
+        "justifyMode": "center",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "textMode": "auto"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "postgres",
+            "uid": "patchdb"
+          },
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT COUNT(*) AS \"Stale Hosts\" FROM patch_hosts WHERE last_seen < NOW() - INTERVAL '7 days'",
+          "refId": "A"
+        }
+      ],
+      "title": "Stale Hosts (>7d since scan)",
+      "type": "stat"
+    },
+    {
+      "datasource": {
+        "type": "postgres",
+        "uid": "patchdb"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "yellow",
+                "value": 7
+              },
+              {
+                "color": "red",
+                "value": 14
+              }
+            ]
+          },
+          "unit": "d",
+          "decimals": 1
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 4,
+        "w": 6,
+        "x": 12,
+        "y": 48
+      },
+      "id": 56,
+      "options": {
+        "colorMode": "background",
+        "graphMode": "none",
+        "justifyMode": "center",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "textMode": "auto"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "postgres",
+            "uid": "patchdb"
+          },
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT ROUND(AVG(EXTRACT(EPOCH FROM (NOW() - last_seen)) / 86400.0), 1) AS \"Avg Age (days)\" FROM patch_hosts",
+          "refId": "A"
+        }
+      ],
+      "title": "Avg Days Since Last Scan",
+      "type": "stat"
+    },
+    {
+      "datasource": {
+        "type": "postgres",
+        "uid": "patchdb"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "align": "left",
+            "displayMode": "auto"
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "hostname"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 220
+              },
+              {
+                "id": "links",
+                "value": [
+                  {
+                    "title": "Host Detail",
+                    "url": "/d/host-detail/host-detail?var-hostname=${__data.fields.hostname}",
+                    "targetBlank": false
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "days_since_scan"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 140
+              },
+              {
+                "id": "custom.displayMode",
+                "value": "color-background"
+              },
+              {
+                "id": "thresholds",
+                "value": {
+                  "mode": "absolute",
+                  "steps": [
+                    {
+                      "color": "green",
+                      "value": null
+                    },
+                    {
+                      "color": "yellow",
+                      "value": 7
+                    },
+                    {
+                      "color": "red",
+                      "value": 14
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "gridPos": {
+        "h": 4,
+        "w": 6,
+        "x": 18,
+        "y": 48
+      },
+      "id": 57,
+      "options": {
+        "footer": {
+          "enablePagination": false
+        },
+        "showHeader": true
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "postgres",
+            "uid": "patchdb"
+          },
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT hostname, os_family,\n  ROUND(EXTRACT(EPOCH FROM (NOW() - last_seen)) / 86400.0, 1) AS days_since_scan\nFROM patch_hosts\nWHERE last_seen < NOW() - INTERVAL '7 days'\nORDER BY days_since_scan DESC\nLIMIT 10",
+          "refId": "A"
+        }
+      ],
+      "title": "Stale Hosts \u2014 click to drill in",
       "type": "table"
     }
   ],
   "refresh": "5m",
   "schemaVersion": 39,
-  "tags": ["patching", "available-updates", "cve"],
-  "templating": { "list": [] },
-  "time": { "from": "now-7d", "to": "now" },
+  "tags": [
+    "patching",
+    "available-updates",
+    "cve"
+  ],
+  "templating": {
+    "list": []
+  },
+  "time": {
+    "from": "now-7d",
+    "to": "now"
+  },
   "timepicker": {},
   "timezone": "browser",
   "title": "Available Updates",
