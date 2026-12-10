@@ -362,7 +362,7 @@
           "calcs": [
             "lastNotNull"
           ],
-          "fields": "",
+          "fields": "/.*/",
           "values": false
         },
         "textMode": "auto"
@@ -375,7 +375,7 @@
           },
           "format": "table",
           "rawQuery": true,
-          "rawSql": "SELECT CASE\n  WHEN COUNT(CASE WHEN status = 'failed' THEN 1 END) > 0 AND COUNT(CASE WHEN status = 'successful' THEN 1 END) > 0 THEN 'PARTIAL'\n  WHEN COUNT(CASE WHEN status = 'failed' THEN 1 END) > 0 THEN 'FAILED'\n  ELSE 'SUCCESS'\nEND AS \"Status\"\nFROM patch_runs WHERE run_uuid = '$run_uuid'",
+          "rawSql": "SELECT CASE\n  WHEN COUNT(CASE WHEN status = 'failed' THEN 1 END) > 0\n   AND COUNT(CASE WHEN status = 'success' THEN 1 END) > 0 THEN 'PARTIAL'\n  WHEN COUNT(CASE WHEN status = 'failed' THEN 1 END) > 0 THEN 'FAILED'\n  ELSE 'SUCCESS'\nEND AS \"Status\"\nFROM patch_runs WHERE run_uuid = '$run_uuid'",
           "refId": "A"
         }
       ],
@@ -507,7 +507,7 @@
                   {
                     "type": "value",
                     "options": {
-                      "successful": {
+                      "success": {
                         "color": "green",
                         "index": 0,
                         "text": "SUCCESS"
