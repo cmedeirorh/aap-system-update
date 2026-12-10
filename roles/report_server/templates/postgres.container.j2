@@ -3,16 +3,15 @@
 
 [Unit]
 Description=Patch Reporting — PostgreSQL 16
-After=network-online.target
 
 [Container]
 Image={{ report_db_image }}
 ContainerName=reporting-postgres
+Pod=reporting.pod
 Volume={{ report_db_data_volume }}:/var/lib/postgresql/data:Z
 Environment=POSTGRES_DB={{ report_db_name }}
 Environment=POSTGRES_USER=postgres
 Environment=POSTGRES_PASSWORD={{ report_db_password }}
-PublishPort=127.0.0.1:{{ report_db_port }}:5432
 AutoUpdate=registry
 
 [Service]

@@ -1,4 +1,15 @@
 ---
+- name: PostgreSQL | Write Quadlet pod unit
+  ansible.builtin.template:
+    src: reporting.pod.j2
+    dest: "/home/{{ report_system_user }}/.config/containers/systemd/reporting.pod"
+    owner: "{{ report_system_user }}"
+    group: "{{ report_system_group }}"
+    mode: "0640"
+  notify:
+    - Reload systemd user daemon
+    - Restart reporting pod
+
 - name: PostgreSQL | Write Quadlet container unit
   ansible.builtin.template:
     src: postgres.container.j2
@@ -8,10 +19,19 @@
     mode: "0640"
   notify:
     - Reload systemd user daemon
-    - Restart postgres container
+    - Restart reporting pod
 
 - name: PostgreSQL | Reload systemd user daemon now (flush handlers)
   ansible.builtin.meta: flush_handlers
+
+- name: PostgreSQL | Enable and start reporting pod service
+  ansible.builtin.systemd:
+    name: reporting-pod
+    state: started
+    enabled: true
+    scope: user
+  become: true
+  become_user: "{{ report_system_user }}"
 
 - name: PostgreSQL | Enable and start reporting-postgres service
   ansible.builtin.systemd:

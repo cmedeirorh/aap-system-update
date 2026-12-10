@@ -35,6 +35,15 @@
     mode: "0640"
   notify: Restart grafana container
 
+- name: Grafana | Copy available updates dashboard
+  ansible.builtin.copy:
+    src: grafana/available_updates.json
+    dest: "{{ report_config_base }}/grafana/dashboards/available_updates.json"
+    owner: "{{ report_system_user }}"
+    group: "{{ report_system_group }}"
+    mode: "0640"
+  notify: Restart grafana container
+
 - name: Grafana | Write Quadlet container unit
   ansible.builtin.template:
     src: grafana.container.j2
@@ -44,7 +53,7 @@
     mode: "0640"
   notify:
     - Reload systemd user daemon
-    - Restart grafana container
+    - Restart reporting pod
 
 - name: Grafana | Reload systemd user daemon now
   ansible.builtin.meta: flush_handlers

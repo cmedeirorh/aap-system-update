@@ -4,7 +4,7 @@ datasources:
   - name: PatchDB
     type: postgres
     uid: patchdb
-    url: host.containers.internal:{{ report_db_port }}
+    url: localhost:{{ report_db_port }}
     database: {{ report_db_name }}
     user: {{ report_db_user }}
     secureJsonData:

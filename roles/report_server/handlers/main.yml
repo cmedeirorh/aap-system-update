@@ -6,6 +6,14 @@
   become: true
   become_user: "{{ report_system_user }}"
 
+- name: Restart reporting pod
+  ansible.builtin.systemd:
+    name: reporting-pod
+    state: restarted
+    scope: user
+  become: true
+  become_user: "{{ report_system_user }}"
+
 - name: Restart postgres container
   ansible.builtin.systemd:
     name: reporting-postgres

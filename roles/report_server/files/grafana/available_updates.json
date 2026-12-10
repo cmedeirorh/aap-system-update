@@ -1,0 +1,454 @@
+{
+  "__inputs": [],
+  "__requires": [
+    {
+      "type": "grafana",
+      "id": "grafana",
+      "name": "Grafana",
+      "version": "11.0.0"
+    },
+    {
+      "type": "datasource",
+      "id": "postgres",
+      "name": "PostgreSQL",
+      "version": "1.0.0"
+    },
+    {
+      "type": "panel",
+      "id": "stat",
+      "name": "Stat",
+      "version": ""
+    },
+    {
+      "type": "panel",
+      "id": "timeseries",
+      "name": "Time series",
+      "version": ""
+    },
+    {
+      "type": "panel",
+      "id": "table",
+      "name": "Table",
+      "version": ""
+    },
+    {
+      "type": "panel",
+      "id": "barchart",
+      "name": "Bar chart",
+      "version": ""
+    }
+  ],
+  "annotations": {
+    "list": []
+  },
+  "description": "Available package updates per host — collected without making changes to managed nodes",
+  "editable": true,
+  "fiscalYearStartMonth": 0,
+  "graphTooltip": 1,
+  "id": null,
+  "links": [],
+  "panels": [
+    {
+      "collapsed": false,
+      "gridPos": { "h": 1, "w": 24, "x": 0, "y": 0 },
+      "id": 10,
+      "title": "Summary",
+      "type": "row"
+    },
+    {
+      "datasource": { "type": "postgres", "uid": "patchdb" },
+      "fieldConfig": {
+        "defaults": {
+          "color": { "mode": "thresholds" },
+          "mappings": [],
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              { "color": "green", "value": null },
+              { "color": "yellow", "value": 50 },
+              { "color": "red", "value": 200 }
+            ]
+          },
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "gridPos": { "h": 4, "w": 8, "x": 0, "y": 1 },
+      "id": 1,
+      "options": {
+        "colorMode": "background",
+        "graphMode": "none",
+        "justifyMode": "center",
+        "orientation": "auto",
+        "reduceOptions": {
+          "calcs": ["lastNotNull"],
+          "fields": "",
+          "values": false
+        },
+        "textMode": "auto"
+      },
+      "targets": [
+        {
+          "datasource": { "type": "postgres", "uid": "patchdb" },
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "WITH latest_scans AS (\n  SELECT host_id, MAX(scanned_at) AS latest_scan\n  FROM available_updates\n  GROUP BY host_id\n)\nSELECT COUNT(a.id) AS \"Total Pending Packages\"\nFROM available_updates a\nJOIN latest_scans l ON a.host_id = l.host_id AND a.scanned_at = l.latest_scan",
+          "refId": "A"
+        }
+      ],
+      "title": "Total Pending Packages",
+      "type": "stat"
+    },
+    {
+      "datasource": { "type": "postgres", "uid": "patchdb" },
+      "fieldConfig": {
+        "defaults": {
+          "color": { "mode": "thresholds" },
+          "mappings": [],
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              { "color": "green", "value": null },
+              { "color": "yellow", "value": 5 },
+              { "color": "red", "value": 20 }
+            ]
+          },
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "gridPos": { "h": 4, "w": 8, "x": 8, "y": 1 },
+      "id": 2,
+      "options": {
+        "colorMode": "background",
+        "graphMode": "none",
+        "justifyMode": "center",
+        "orientation": "auto",
+        "reduceOptions": {
+          "calcs": ["lastNotNull"],
+          "fields": "",
+          "values": false
+        },
+        "textMode": "auto"
+      },
+      "targets": [
+        {
+          "datasource": { "type": "postgres", "uid": "patchdb" },
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT COUNT(DISTINCT host_id) AS \"Hosts with Pending Updates\" FROM available_updates",
+          "refId": "A"
+        }
+      ],
+      "title": "Hosts with Pending Updates",
+      "type": "stat"
+    },
+    {
+      "datasource": { "type": "postgres", "uid": "patchdb" },
+      "fieldConfig": {
+        "defaults": {
+          "color": { "mode": "thresholds" },
+          "mappings": [],
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              { "color": "green", "value": null }
+            ]
+          },
+          "unit": "dateTimeAsIso"
+        },
+        "overrides": []
+      },
+      "gridPos": { "h": 4, "w": 8, "x": 16, "y": 1 },
+      "id": 3,
+      "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "center",
+        "orientation": "auto",
+        "reduceOptions": {
+          "calcs": ["lastNotNull"],
+          "fields": "",
+          "values": false
+        },
+        "textMode": "auto"
+      },
+      "targets": [
+        {
+          "datasource": { "type": "postgres", "uid": "patchdb" },
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT EXTRACT(EPOCH FROM MAX(scanned_at)) * 1000 AS \"Last Scan\" FROM available_updates",
+          "refId": "A"
+        }
+      ],
+      "title": "Last Scan Time",
+      "type": "stat"
+    },
+    {
+      "collapsed": false,
+      "gridPos": { "h": 1, "w": 24, "x": 0, "y": 5 },
+      "id": 11,
+      "title": "Pending Updates by Host",
+      "type": "row"
+    },
+    {
+      "datasource": { "type": "postgres", "uid": "patchdb" },
+      "fieldConfig": {
+        "defaults": {
+          "color": { "mode": "thresholds" },
+          "custom": {
+            "align": "auto",
+            "cellOptions": { "type": "auto" },
+            "inspect": false
+          },
+          "mappings": [],
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [{ "color": "green", "value": null }]
+          }
+        },
+        "overrides": [
+          {
+            "matcher": { "id": "byName", "options": "pending_updates" },
+            "properties": [
+              {
+                "id": "custom.cellOptions",
+                "value": { "type": "color-background", "mode": "gradient" }
+              },
+              {
+                "id": "thresholds",
+                "value": {
+                  "mode": "absolute",
+                  "steps": [
+                    { "color": "green", "value": null },
+                    { "color": "yellow", "value": 10 },
+                    { "color": "red", "value": 50 }
+                  ]
+                }
+              },
+              { "id": "displayName", "value": "Pending Updates" }
+            ]
+          },
+          {
+            "matcher": { "id": "byName", "options": "hostname" },
+            "properties": [{ "id": "displayName", "value": "Host" }]
+          },
+          {
+            "matcher": { "id": "byName", "options": "last_scanned" },
+            "properties": [
+              { "id": "displayName", "value": "Last Scanned" },
+              { "id": "unit", "value": "dateTimeAsIso" }
+            ]
+          }
+        ]
+      },
+      "gridPos": { "h": 10, "w": 24, "x": 0, "y": 6 },
+      "id": 4,
+      "options": {
+        "cellHeight": "sm",
+        "footer": { "countRows": false, "fields": "", "reducer": ["sum"], "show": false },
+        "showHeader": true,
+        "sortBy": [{ "desc": true, "displayName": "Pending Updates" }]
+      },
+      "targets": [
+        {
+          "datasource": { "type": "postgres", "uid": "patchdb" },
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "WITH latest_scans AS (\n  SELECT host_id, MAX(scanned_at) AS latest_scan\n  FROM available_updates\n  GROUP BY host_id\n)\nSELECT\n  h.hostname,\n  COUNT(a.id) AS pending_updates,\n  l.latest_scan AS last_scanned\nFROM available_updates a\nJOIN latest_scans l ON a.host_id = l.host_id AND a.scanned_at = l.latest_scan\nJOIN patch_hosts h ON h.id = a.host_id\nGROUP BY h.hostname, l.latest_scan\nORDER BY pending_updates DESC",
+          "refId": "A"
+        }
+      ],
+      "title": "Pending Updates per Host (Latest Scan)",
+      "type": "table"
+    },
+    {
+      "collapsed": false,
+      "gridPos": { "h": 1, "w": 24, "x": 0, "y": 16 },
+      "id": 12,
+      "title": "Package Analysis",
+      "type": "row"
+    },
+    {
+      "datasource": { "type": "postgres", "uid": "patchdb" },
+      "fieldConfig": {
+        "defaults": {
+          "color": { "mode": "palette-classic" },
+          "custom": {
+            "axisCenteredZero": false,
+            "axisColorMode": "text",
+            "axisLabel": "",
+            "axisPlacement": "auto",
+            "fillOpacity": 80,
+            "gradientMode": "none",
+            "hideFrom": { "legend": false, "tooltip": false, "viz": false },
+            "lineWidth": 1,
+            "scaleDistribution": { "type": "linear" },
+            "thresholdsStyle": { "mode": "off" }
+          },
+          "mappings": [],
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [{ "color": "green", "value": null }]
+          },
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "gridPos": { "h": 10, "w": 12, "x": 0, "y": 17 },
+      "id": 5,
+      "options": {
+        "barRadius": 0,
+        "barWidth": 0.97,
+        "fullHighlight": false,
+        "groupWidth": 0.7,
+        "legend": { "calcs": [], "displayMode": "list", "placement": "bottom", "showLegend": true },
+        "orientation": "horizontal",
+        "showValue": "auto",
+        "stacking": "none",
+        "tooltip": { "mode": "single", "sort": "none" },
+        "xTickLabelRotation": 0,
+        "xTickLabelSpacing": 100
+      },
+      "targets": [
+        {
+          "datasource": { "type": "postgres", "uid": "patchdb" },
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "WITH latest_scans AS (\n  SELECT host_id, MAX(scanned_at) AS latest_scan\n  FROM available_updates\n  GROUP BY host_id\n)\nSELECT\n  a.package_name,\n  COUNT(DISTINCT a.host_id) AS host_count\nFROM available_updates a\nJOIN latest_scans l ON a.host_id = l.host_id AND a.scanned_at = l.latest_scan\nGROUP BY a.package_name\nORDER BY host_count DESC\nLIMIT 20",
+          "refId": "A"
+        }
+      ],
+      "title": "Top 20 Packages Needing Updates (by Host Count)",
+      "type": "barchart"
+    },
+    {
+      "datasource": { "type": "postgres", "uid": "patchdb" },
+      "fieldConfig": {
+        "defaults": {
+          "color": { "mode": "palette-classic" },
+          "custom": {
+            "axisCenteredZero": false,
+            "axisColorMode": "text",
+            "axisLabel": "Pending packages",
+            "axisPlacement": "auto",
+            "barAlignment": 0,
+            "drawStyle": "line",
+            "fillOpacity": 20,
+            "gradientMode": "none",
+            "hideFrom": { "legend": false, "tooltip": false, "viz": false },
+            "lineInterpolation": "linear",
+            "lineWidth": 2,
+            "pointSize": 5,
+            "scaleDistribution": { "type": "linear" },
+            "showPoints": "auto",
+            "spanNulls": false,
+            "stacking": { "group": "A", "mode": "none" },
+            "thresholdsStyle": { "mode": "off" }
+          },
+          "mappings": [],
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [{ "color": "green", "value": null }]
+          },
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "gridPos": { "h": 10, "w": 12, "x": 12, "y": 17 },
+      "id": 6,
+      "options": {
+        "legend": { "calcs": [], "displayMode": "list", "placement": "bottom", "showLegend": true },
+        "tooltip": { "mode": "single", "sort": "none" }
+      },
+      "targets": [
+        {
+          "datasource": { "type": "postgres", "uid": "patchdb" },
+          "format": "time_series",
+          "rawQuery": true,
+          "rawSql": "SELECT\n  date_trunc('day', scanned_at) AS time,\n  COUNT(*) AS total_pending_packages\nFROM available_updates\nWHERE scanned_at > NOW() - INTERVAL '30 days'\nGROUP BY 1\nORDER BY 1",
+          "refId": "A",
+          "timeColumn": "time"
+        }
+      ],
+      "title": "Pending Packages Trend (Last 30 Days)",
+      "type": "timeseries"
+    },
+    {
+      "collapsed": false,
+      "gridPos": { "h": 1, "w": 24, "x": 0, "y": 27 },
+      "id": 13,
+      "title": "Full Package List",
+      "type": "row"
+    },
+    {
+      "datasource": { "type": "postgres", "uid": "patchdb" },
+      "fieldConfig": {
+        "defaults": {
+          "color": { "mode": "thresholds" },
+          "custom": {
+            "align": "auto",
+            "cellOptions": { "type": "auto" },
+            "inspect": false
+          },
+          "mappings": [],
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [{ "color": "green", "value": null }]
+          }
+        },
+        "overrides": [
+          {
+            "matcher": { "id": "byName", "options": "hostname" },
+            "properties": [{ "id": "displayName", "value": "Host" }]
+          },
+          {
+            "matcher": { "id": "byName", "options": "package_name" },
+            "properties": [{ "id": "displayName", "value": "Package" }]
+          },
+          {
+            "matcher": { "id": "byName", "options": "available_version" },
+            "properties": [{ "id": "displayName", "value": "Available Version" }]
+          },
+          {
+            "matcher": { "id": "byName", "options": "scanned_at" },
+            "properties": [
+              { "id": "displayName", "value": "Scanned At" },
+              { "id": "unit", "value": "dateTimeAsIso" }
+            ]
+          }
+        ]
+      },
+      "gridPos": { "h": 12, "w": 24, "x": 0, "y": 28 },
+      "id": 7,
+      "options": {
+        "cellHeight": "sm",
+        "footer": { "countRows": false, "fields": "", "reducer": ["sum"], "show": false },
+        "showHeader": true,
+        "sortBy": [{ "desc": false, "displayName": "Host" }]
+      },
+      "targets": [
+        {
+          "datasource": { "type": "postgres", "uid": "patchdb" },
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "WITH latest_scans AS (\n  SELECT host_id, MAX(scanned_at) AS latest_scan\n  FROM available_updates\n  GROUP BY host_id\n)\nSELECT\n  h.hostname,\n  a.package_name,\n  a.available_version,\n  a.scanned_at\nFROM available_updates a\nJOIN latest_scans l ON a.host_id = l.host_id AND a.scanned_at = l.latest_scan\nJOIN patch_hosts h ON h.id = a.host_id\nORDER BY h.hostname, a.package_name\nLIMIT 500",
+          "refId": "A"
+        }
+      ],
+      "title": "All Pending Packages — Latest Scan per Host (up to 500 rows)",
+      "type": "table"
+    }
+  ],
+  "refresh": "5m",
+  "schemaVersion": 39,
+  "tags": ["patching", "available-updates", "reporting"],
+  "templating": { "list": [] },
+  "time": { "from": "now-30d", "to": "now" },
+  "timepicker": {},
+  "timezone": "browser",
+  "title": "Available Updates",
+  "uid": "available-updates",
+  "version": 1
+}
