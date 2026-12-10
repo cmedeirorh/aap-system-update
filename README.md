@@ -444,19 +444,24 @@ The repo ships a dedicated `report_server` role that deploys a full reporting st
 
 ```
 Managed Nodes  ──→  Ansible Controller  ──→  report.example.com
-(patch data,                                  ├── PostgreSQL 16  (port 5432)
- CVE findings)                                │   └── patchdb database
-                                              └── Grafana 11      (port 3000)
+(patch data,                                  ├── nginx (443/tcp)  ← TLS termination
+ CVE findings)                                │   └── proxy_pass → Grafana 11 (127.0.0.1:3000)
+                                              ├── PostgreSQL 16  (port 5432)
+                                              │   └── patchdb database
+                                              └── Grafana 11      (127.0.0.1:3000, internal only)
                                                   └── pre-built patch dashboards
 ```
+
+**nginx** handles TLS termination on port 443 and redirects HTTP (port 80) to HTTPS. Operators supply a Let's Encrypt certificate and private key (base64-encoded) through the AAP survey at setup time. Grafana listens on `127.0.0.1:3000` and is not exposed directly.
 
 **PostgreSQL 16** stores all historical data:
 - Patch runs — status, kernel before/after, packages updated, run UUID, initiated by
 - Updated package list per run
+- Available-updates scans — package name and available version per host (populated by the read-only scan template)
 - System facts snapshot (JSONB) — OS, architecture, memory, CPU, virtualisation
 - CVE findings — pre-patch and post-patch scans with per-CVE `fixed_in_run` flag
 
-**Grafana 11** serves authenticated web dashboards (anonymous access disabled) at `http://<report-host>:3000`. A `patch-reporting` folder is provisioned automatically with:
+**Grafana 11** serves authenticated web dashboards (anonymous access disabled) at `https://<report-host>`. A `patch-reporting` folder is provisioned automatically with:
 - Summary stats — total runs, success rate %, CVEs found, CVEs fixed
 - Patch activity time series (last 90 days)
 - Recent patch runs table (color-coded by status)
@@ -488,9 +493,10 @@ The report node must be reachable from the Ansible controller and from every man
 |------|-----------|---------|
 | `22/tcp` | Controller → Report node | Ansible SSH (setup) |
 | `5432/tcp` | Managed nodes + Controller → Report node | PostgreSQL (patch data push) |
-| `3000/tcp` | Operators → Report node | Grafana web UI |
+| `80/tcp` | Operators → Report node | HTTP → HTTPS redirect (nginx) |
+| `443/tcp` | Operators → Report node | Grafana HTTPS web UI (nginx TLS termination) |
 
-> PostgreSQL port 5432 should be firewalled to only the Ansible controller IP(s). Set `report_allowed_db_sources` in the `report_server` role to enforce this automatically.
+> Port 3000 (Grafana) is **not** exposed externally. All browser traffic goes through nginx on 443. PostgreSQL port 5432 should be firewalled to only the Ansible controller IP(s). Set `report_allowed_db_sources` in the `report_server` role to enforce this automatically.
 
 #### Software prerequisites
 
@@ -608,9 +614,17 @@ The playbook will:
 3. Write Quadlet systemd unit files and start both containers
 4. Wait for PostgreSQL to accept connections, then apply the database schema
 5. Provision Grafana with the PostgreSQL datasource and patch overview dashboard
-6. Configure `firewalld` to open port 3000 and restrict PostgreSQL access
+6. Install nginx, write the TLS certificate and private key, and configure the reverse proxy
+7. Set the `httpd_can_network_connect` SELinux boolean so nginx can reach Grafana on localhost
+8. Configure `firewalld` to open ports 80 and 443 and restrict PostgreSQL access
 
-Grafana will be available at `http://<report-host>:3000` on completion. Log in with the `admin` user and the password from your vault.
+Grafana will be available at `https://<report-host>` on completion. Log in with the `admin` user and the password supplied in the AAP survey.
+
+> **SSL certificate and key**: the AAP survey expects the values **base64-encoded**. Run these commands to generate the strings before launching:
+> ```bash
+> base64 fullchain.pem | tr -d '\n'   # paste as "SSL Certificate (base64)"
+> base64 privkey.pem | tr -d '\n'     # paste as "SSL Private Key (base64)"
+> ```
 
 **Step 5 — Configure patching runs to push results**
 
@@ -647,6 +661,23 @@ Every patching run will now:
 
 ---
 
+### Available-Updates Scan (read-only)
+
+The **System Update | Collect Available Updates** job template runs `playbooks/report_available_updates.yml`. It collects all packages available for update on each managed node using read-only OS commands — **no changes are applied**.
+
+| OS Family | Command used |
+|-----------|-------------|
+| RHEL / Amazon | `dnf list updates --quiet` |
+| Debian / Ubuntu | `apt list --upgradable` (after cache refresh) |
+| SUSE | `zypper --non-interactive list-updates` |
+| Windows | `win_updates state=searched` |
+
+Results are pushed to the `available_updates` table in the report database when the survey option is enabled. Each scan appends timestamped rows, so Grafana can trend how many updates are outstanding over time per host.
+
+The template has `ask_limit_on_launch: true` — target specific hosts or groups at launch. The DB push survey fields (report server hostname and DB password) are optional; leave them blank to scan without recording.
+
+---
+
 ### CVE Scanning
 
 When `patch_cve_scan_enabled: true` (default), the role runs an OS-native CVE scan immediately before and after patching. Results are stored in the report database and surfaced in Grafana.
@@ -671,8 +702,9 @@ Each patch execution writes the following to the report database:
 | `patch_packages` | One row per updated package |
 | `cve_findings` | One row per CVE per scan phase (pre + post); `fixed_in_run` flag computed from diff |
 | `system_facts` | Full JSONB snapshot: memory, CPUs, virtualisation type, Ansible version |
+| `available_updates` | One row per available package (populated by the **Collect Available Updates** template, not by patching runs) |
 
-The `run_uuid` is generated at the start of every patching play using `ansible_date_time.iso8601_micro | to_uuid`, making each run uniquely traceable across all five tables.
+The `run_uuid` is generated at the start of every patching play using `ansible_date_time.iso8601_micro | to_uuid`, making each run uniquely traceable across all five patch tables.
 
 ---
 
@@ -855,7 +887,7 @@ The `config_as_code/` folder contains all AAP objects needed to run this automat
 | Credential types | `System Update \| ServiceNow`, `System Update \| VMware Snapshot`, `System Update \| Report Server`, `System Update \| AAP Token` |
 | Project | `System Update \| Automation` (this repo, `main` branch, SCM-on-launch) |
 | Inventory | `System Update \| Managed Hosts` + SCM source from `inventories/hosts.yml` |
-| Job templates | Security Patching, CVE Patching, Windows Patching, ServiceNow Patching, Snapshot Patching, Setup Report Server |
+| Job templates | Security Patching, CVE Patching, Windows Patching, ServiceNow Patching, Snapshot Patching, Setup Report Server, **Collect Available Updates** |
 | Workflow job templates | Full Patch Workflow, ServiceNow Patch Workflow, Setup Report Server Workflow |
 
 ### Prerequisites
@@ -924,7 +956,7 @@ config_as_code/
 ├── credential_types.yml        # 4 custom credential types
 ├── projects.yml                # Git project (this repo)
 ├── inventories.yml             # Inventory + SCM source
-├── job_templates.yml           # 6 job templates with surveys
+├── job_templates.yml           # 7 job templates with surveys
 └── workflow_job_templates.yml  # 3 workflow templates
 ```
 
@@ -1040,12 +1072,13 @@ aap-system-update/
 │                                  #   groups: linux_servers, windows_servers,
 │                                  #           report_servers
 ├── playbooks/
-│   ├── patch_all_security.yml     # Security patches — all platforms
-│   ├── patch_cve.yml              # CVE-targeted patching
-│   ├── patch_windows_only.yml     # Windows-specific patching
-│   ├── patch_with_servicenow.yml  # Full ServiceNow CR lifecycle
+│   ├── patch_all_security.yml          # Security patches — all platforms
+│   ├── patch_cve.yml                   # CVE-targeted patching
+│   ├── patch_windows_only.yml          # Windows-specific patching
+│   ├── patch_with_servicenow.yml       # Full ServiceNow CR lifecycle
 │   ├── patch_with_snapshot_rollback.yml  # VMware snapshot + auto-rollback
-│   └── setup_report_server.yml    # Deploy PostgreSQL + Grafana report node
+│   ├── setup_report_server.yml         # Deploy PostgreSQL + Grafana report node
+│   └── report_available_updates.yml    # Read-only scan: collect available updates
 └── roles/
     ├── report_server/             # Centralised reporting stack
     │   ├── defaults/main.yml      # PostgreSQL, Grafana, network defaults
@@ -1058,7 +1091,8 @@ aap-system-update/
     │   ├── templates/
     │   │   ├── postgres.container.j2    # Quadlet unit for PostgreSQL 16
     │   │   ├── grafana.container.j2     # Quadlet unit for Grafana 11
-    │   │   └── grafana_datasource.yml.j2  # Grafana PostgreSQL datasource
+    │   │   ├── grafana_datasource.yml.j2  # Grafana PostgreSQL datasource
+    │   │   └── nginx.conf.j2            # nginx reverse proxy (TLS termination → Grafana)
     │   └── tasks/
     │       ├── main.yml           # Orchestrator
     │       ├── system_user.yml    # Create reporting user, enable linger
@@ -1066,7 +1100,8 @@ aap-system-update/
     │       ├── postgres.yml       # Deploy PostgreSQL container via Quadlet
     │       ├── db_schema.yml      # Apply database schema and grants
     │       ├── grafana.yml        # Deploy Grafana container, provision datasource
-    │       └── firewall.yml       # Open Grafana port, allow DB sources
+    │       ├── nginx.yml          # Install nginx, write TLS cert/key, configure proxy
+    │       └── firewall.yml       # Open ports 80/443, allow DB sources
     └── system_patching/
         ├── defaults/main.yml      # All configurable defaults
         ├── vars/main.yml          # Internal constants
@@ -1085,7 +1120,9 @@ aap-system-update/
             ├── report_pre.yml     # Collect pre-patch data
             ├── report_post.yml    # Generate reports
             ├── cve_scan.yml       # OS-native CVE scan (pre/post patch)
-            ├── report_db_push.yml # Push results to centralised PostgreSQL
+            ├── report_db_push.yml          # Push patch results to centralised PostgreSQL
+            ├── check_available_updates.yml # Read-only: collect available updates per OS
+            ├── available_updates_db_push.yml  # Push available-update scan results to DB
             ├── cve_lookup.yml     # CVE → package resolution
             ├── patch_rhel.yml     # RHEL / Rocky / Alma / Oracle / Fedora
             ├── patch_debian.yml   # Ubuntu / Debian / Raspberry Pi
