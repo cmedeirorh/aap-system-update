@@ -12,19 +12,19 @@
     group: root
     mode: "0700"
 
-- name: nginx | Write SSL certificate
+- name: nginx | Write SSL certificate (base64-decoded)
   ansible.builtin.copy:
     dest: "{{ report_nginx_ssl_cert_path }}"
-    content: "{{ report_nginx_ssl_cert | replace('\\n', '\n') | regex_replace('\\s*$', '') }}\n"
+    content: "{{ report_nginx_ssl_cert | b64decode }}"
     owner: root
     group: root
     mode: "0644"
   no_log: true
 
-- name: nginx | Write SSL private key
+- name: nginx | Write SSL private key (base64-decoded)
   ansible.builtin.copy:
     dest: "{{ report_nginx_ssl_key_path }}"
-    content: "{{ report_nginx_ssl_key | replace('\\n', '\n') | regex_replace('\\s*$', '') }}\n"
+    content: "{{ report_nginx_ssl_key | b64decode }}"
     owner: root
     group: root
     mode: "0600"

@@ -435,8 +435,10 @@ controller_templates:
           min: 1
           max: 253
 
-        - question_name: SSL Certificate (PEM)
-          question_description: "Full Let's Encrypt certificate chain in PEM format (contents of fullchain.pem)"
+        - question_name: SSL Certificate (base64)
+          question_description: >-
+            Base64-encoded Let's Encrypt certificate chain (fullchain.pem).
+            Encode with: base64 fullchain.pem | tr -d '\n'
           variable: report_nginx_ssl_cert
           type: textarea
           default: ""
@@ -444,8 +446,10 @@ controller_templates:
           min: 1
           max: 65536
 
-        - question_name: SSL Private Key (PEM)
-          question_description: "Let's Encrypt private key in PEM format (contents of privkey.pem)"
+        - question_name: SSL Private Key (base64)
+          question_description: >-
+            Base64-encoded Let's Encrypt private key (privkey.pem).
+            Encode with: base64 privkey.pem | tr -d '\n'
           variable: report_nginx_ssl_key
           type: textarea
           default: ""
