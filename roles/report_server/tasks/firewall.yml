@@ -12,7 +12,7 @@
     enabled: true
   when: _firewalld_exists.stdout | int > 0
 
-- name: Firewall | Open Grafana port
+- name: Firewall | Open Grafana port (direct access)
   ansible.posix.firewalld:
     port: "{{ report_grafana_port }}/tcp"
     permanent: true
@@ -21,6 +21,27 @@
   when:
     - _firewalld_exists.stdout | int > 0
     - report_grafana_public | bool
+    - not report_nginx_enabled | bool
+
+- name: Firewall | Open HTTP port (nginx redirect to HTTPS)
+  ansible.posix.firewalld:
+    service: http
+    permanent: true
+    state: enabled
+    immediate: true
+  when:
+    - _firewalld_exists.stdout | int > 0
+    - report_nginx_enabled | bool
+
+- name: Firewall | Open HTTPS port (nginx TLS termination)
+  ansible.posix.firewalld:
+    service: https
+    permanent: true
+    state: enabled
+    immediate: true
+  when:
+    - _firewalld_exists.stdout | int > 0
+    - report_nginx_enabled | bool
 
 - name: Firewall | Allow PostgreSQL from AAP controller sources
   ansible.posix.firewalld:

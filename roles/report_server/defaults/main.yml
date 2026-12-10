@@ -27,6 +27,11 @@ report_allowed_db_sources: []    # e.g. ["192.168.1.10/32"]
 # Whether to open Grafana to the public interface (true) or only localhost (false)
 report_grafana_public: true
 
-# TLS — set paths to cert/key on the report node to enable HTTPS for Grafana
-report_grafana_tls_cert: ""
-report_grafana_tls_key: ""
+# nginx reverse proxy — terminates TLS on 443 and proxies to Grafana on localhost
+report_nginx_enabled: true
+report_nginx_server_name: "_"          # server_name in nginx config; set to your FQDN
+report_nginx_ssl_dir: /etc/nginx/ssl/reporting
+report_nginx_ssl_cert_path: /etc/nginx/ssl/reporting/report.crt
+report_nginx_ssl_key_path: /etc/nginx/ssl/reporting/report.key
+report_nginx_ssl_cert: ""              # PEM certificate — provide via AAP survey or vault
+report_nginx_ssl_key: ""               # PEM private key — provide via AAP survey or vault

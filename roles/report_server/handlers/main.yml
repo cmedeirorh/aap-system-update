@@ -21,3 +21,8 @@
     scope: user
   become: true
   become_user: "{{ report_system_user }}"
+
+- name: Reload nginx
+  ansible.builtin.systemd:
+    name: nginx
+    state: reloaded

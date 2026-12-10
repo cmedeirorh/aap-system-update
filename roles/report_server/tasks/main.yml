@@ -19,6 +19,11 @@
   ansible.builtin.include_tasks: grafana.yml
   tags: [report_server, grafana]
 
+- name: Configure nginx reverse proxy (TLS termination → Grafana)
+  ansible.builtin.include_tasks: nginx.yml
+  tags: [report_server, nginx]
+  when: report_nginx_enabled | bool
+
 - name: Configure firewall
   ansible.builtin.include_tasks: firewall.yml
   tags: [report_server, firewall]

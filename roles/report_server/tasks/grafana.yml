@@ -69,5 +69,5 @@
 
 - name: Grafana | Display access URL
   ansible.builtin.debug:
-    msg: "Grafana is available at http://{{ ansible_default_ipv4.address }}:{{ report_grafana_port }}"
+    msg: "Grafana is available at http://{{ report_server_hostname }}:{{ report_grafana_port }}"
   no_log: false

@@ -425,3 +425,30 @@ controller_templates:
           required: true
           min: 1
           max: 253
+
+        - question_name: nginx Server Name
+          question_description: "FQDN for the nginx server_name directive (must match your Let's Encrypt cert)"
+          variable: report_nginx_server_name
+          type: text
+          default: "report.example.com"
+          required: true
+          min: 1
+          max: 253
+
+        - question_name: SSL Certificate (PEM)
+          question_description: "Full Let's Encrypt certificate chain in PEM format (contents of fullchain.pem)"
+          variable: report_nginx_ssl_cert
+          type: textarea
+          default: ""
+          required: true
+          min: 1
+          max: 65536
+
+        - question_name: SSL Private Key (PEM)
+          question_description: "Let's Encrypt private key in PEM format (contents of privkey.pem)"
+          variable: report_nginx_ssl_key
+          type: password
+          default: ""
+          required: true
+          min: 1
+          max: 32768
