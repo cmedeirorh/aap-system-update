@@ -54,6 +54,10 @@ BEGIN
     last_seen            = NOW()
   RETURNING id INTO v_host_id;
 
+  -- Replace previous scan data so a fully-patched host shows zero entries
+  DELETE FROM available_update_cves WHERE host_id = v_host_id;
+  DELETE FROM available_updates      WHERE host_id = v_host_id;
+
 {% if _available_updates | length > 0 %}
   -- Available updates
 {% for update in _available_updates %}
