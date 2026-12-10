@@ -456,3 +456,58 @@ controller_templates:
           required: true
           min: 1
           max: 32768
+
+  # ---------------------------------------------------------------------------
+  # Collect Available Updates (read-only audit)
+  # ---------------------------------------------------------------------------
+  - name: "System Update | Collect Available Updates"
+    description: >-
+      Read-only inventory scan that collects all packages available for update on each
+      managed node and optionally pushes results to the centralised report database.
+      No changes are made to managed nodes.
+    job_type: run
+    organization: "{{ aap_organization }}"
+    project: "System Update | Automation"
+    playbook: playbooks/report_available_updates.yml
+    inventory: "{{ default_inventory }}"
+    become_enabled: true
+    ask_limit_on_launch: true
+    ask_variables_on_launch: false
+    ask_credential_on_launch: true
+    credentials:
+      - "{{ machine_credential }}"
+    verbosity: 1
+    survey_enabled: true
+    extra_vars:
+      patch_report_db_enabled: false
+    survey_spec:
+      name: "Available Updates Scan Options"
+      description: "Options for the available-updates scan"
+      spec:
+        - question_name: Push to Report Database
+          question_description: "Send results to the centralised PostgreSQL report server"
+          variable: patch_report_db_enabled
+          type: multiplechoice
+          choices:
+            - "true"
+            - "false"
+          default: "true"
+          required: true
+
+        - question_name: Report Server Hostname
+          question_description: "Hostname or IP of the report server (required when pushing to database)"
+          variable: patch_report_db_host
+          type: text
+          default: ""
+          required: false
+          min: 0
+          max: 253
+
+        - question_name: Database Password
+          question_description: "Password for the patchuser database account"
+          variable: patch_report_db_password
+          type: password
+          default: ""
+          required: false
+          min: 0
+          max: 128

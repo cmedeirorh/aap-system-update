@@ -1,0 +1,71 @@
+---
+# =============================================================================
+# PUSH AVAILABLE UPDATES TO CENTRALISED POSTGRESQL REPORT DATABASE
+# Runs delegate_to: the report server host (patch_report_db_host).
+# Non-fatal — a report server outage warns but never fails the scan play.
+# =============================================================================
+
+- name: Available Updates DB | Store results
+  block:
+
+    - name: Available Updates DB | Upsert host record
+      community.postgresql.postgresql_query:
+        login_db: "{{ patch_report_db_name }}"
+        login_host: "{{ patch_report_db_host }}"
+        login_port: "{{ patch_report_db_port }}"
+        login_user: "{{ patch_report_db_user }}"
+        login_password: "{{ patch_report_db_password }}"
+        query: |
+          INSERT INTO patch_hosts (hostname, os_family, distribution, distribution_version,
+                                   architecture, ip_address, last_seen)
+          VALUES (%(hostname)s, %(os_family)s, %(distribution)s, %(distribution_version)s,
+                  %(architecture)s, %(ip_address)s, NOW())
+          ON CONFLICT (hostname) DO UPDATE SET
+            os_family            = EXCLUDED.os_family,
+            distribution         = EXCLUDED.distribution,
+            distribution_version = EXCLUDED.distribution_version,
+            architecture         = EXCLUDED.architecture,
+            ip_address           = EXCLUDED.ip_address,
+            last_seen            = NOW()
+          RETURNING id
+        named_args:
+          hostname: "{{ inventory_hostname }}"
+          os_family: "{{ ansible_os_family }}"
+          distribution: "{{ ansible_distribution }}"
+          distribution_version: "{{ ansible_distribution_version }}"
+          architecture: "{{ ansible_architecture }}"
+          ip_address: "{{ ansible_default_ipv4.address | default('') }}"
+      register: _db_host_result
+      delegate_to: "{{ patch_report_db_host }}"
+      no_log: true
+
+    - name: Available Updates DB | Store host id
+      ansible.builtin.set_fact:
+        _db_host_id: "{{ _db_host_result.query_result[0].id }}"
+
+    - name: Available Updates DB | Insert available update records
+      community.postgresql.postgresql_query:
+        login_db: "{{ patch_report_db_name }}"
+        login_host: "{{ patch_report_db_host }}"
+        login_port: "{{ patch_report_db_port }}"
+        login_user: "{{ patch_report_db_user }}"
+        login_password: "{{ patch_report_db_password }}"
+        query: |
+          INSERT INTO available_updates (host_id, package_name, available_version)
+          VALUES (%(host_id)s, %(package_name)s, %(available_version)s)
+        named_args:
+          host_id: "{{ _db_host_id | int }}"
+          package_name: "{{ item.package_name }}"
+          available_version: "{{ item.available_version }}"
+      loop: "{{ _available_updates }}"
+      delegate_to: "{{ patch_report_db_host }}"
+      no_log: true
+      when: _available_updates | length > 0
+
+  rescue:
+    - name: Available Updates DB | WARNING - Failed to push (non-fatal)
+      ansible.builtin.debug:
+        msg: >
+          WARNING: Could not push available updates for '{{ inventory_hostname }}' to report database
+          at '{{ patch_report_db_host }}'. Scan completed successfully.
+          Check report server connectivity and credentials.

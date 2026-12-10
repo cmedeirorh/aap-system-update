@@ -1,0 +1,27 @@
+---
+- name: Collect available updates and report (read-only)
+  hosts: all
+  gather_facts: true
+  become: true
+
+  vars:
+    patch_report_db_enabled: false
+    patch_report_db_host: ""
+    patch_report_db_name: patchdb
+    patch_report_db_user: patchuser
+    patch_report_db_password: ""
+    patch_report_db_port: 5432
+
+  tasks:
+    - name: Collect available updates per OS (no changes applied)
+      ansible.builtin.include_role:
+        name: system_patching
+        tasks_from: check_available_updates
+
+    - name: Push available updates to report database
+      ansible.builtin.include_role:
+        name: system_patching
+        tasks_from: available_updates_db_push
+      when:
+        - patch_report_db_enabled | bool
+        - patch_report_db_host | length > 0
