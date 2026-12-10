@@ -87,7 +87,7 @@
 
 - name: RHEL | Warn if no packages found for given CVEs
   ansible.builtin.debug:
-    msg: "No packages found for CVEs: {{ patch_cve_ids | join(', ') }}. Nothing to patch."
+    msg: "No packages found for CVEs: {{ _patch_cve_ids_list | default([patch_cve_ids] | flatten) | join(', ') }}. Nothing to patch."
   when:
     - patch_mode == "cve"
     - _patch_cve_resolved_packages is not defined or _patch_cve_resolved_packages | length == 0
