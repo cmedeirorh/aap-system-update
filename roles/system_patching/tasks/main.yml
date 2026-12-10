@@ -21,10 +21,13 @@
     patch_run_uuid: "{{ ansible_date_time.iso8601_micro | to_uuid }}"
   tags: [always]
 
-- name: Normalize patch_cve_ids to list (AAP surveys deliver a string)
+- name: Normalize patch_cve_ids to list (handles string or list from survey/extra_vars)
   ansible.builtin.set_fact:
-    patch_cve_ids: "{{ patch_cve_ids.split(',') | map('trim') | reject('equalto', '') | list }}"
-  when: patch_cve_ids is string
+    patch_cve_ids: >-
+      {{
+        (patch_cve_ids if patch_cve_ids is not string else patch_cve_ids.split(','))
+        | map('trim') | reject('equalto', '') | list
+      }}
   tags: [always]
 
 - name: Check maintenance window
