@@ -31,6 +31,8 @@
   vars:
     controller_validate_certs: true
     aap_organization: Default
+    machine_credential: "APD Machine Credential"
+    default_inventory: "Ansible Product Demos Inventory"
 
   environment:
     CONTROLLER_HOST: "{{ controller_hostname | default(lookup('env', 'CONTROLLER_HOST')) }}"

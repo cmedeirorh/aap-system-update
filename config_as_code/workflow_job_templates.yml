@@ -11,7 +11,7 @@ controller_workflows:
       A failure in patching records the failed status in the report database
       but does not prevent the report database push.
     organization: "{{ aap_organization }}"
-    inventory: "System Update | Managed Hosts"
+    inventory: "{{ default_inventory }}"
     ask_limit_on_launch: true
     survey_enabled: true
     survey_spec:
@@ -95,7 +95,7 @@ controller_workflows:
       it with failure details. Requires the ServiceNow credential attached to the
       'System Update | ServiceNow Patching' job template.
     organization: "{{ aap_organization }}"
-    inventory: "System Update | Managed Hosts"
+    inventory: "{{ default_inventory }}"
     ask_limit_on_launch: true
     survey_enabled: true
     survey_spec:
@@ -183,7 +183,7 @@ controller_workflows:
       RHEL 9+ report node. Run this once before executing any patch workflows
       that push results to the report database.
     organization: "{{ aap_organization }}"
-    inventory: "System Update | Managed Hosts"
+    inventory: "{{ default_inventory }}"
     ask_limit_on_launch: false
     survey_enabled: false
 

@@ -13,13 +13,13 @@ controller_templates:
     organization: "{{ aap_organization }}"
     project: "System Update | Automation"
     playbook: playbooks/patch_all_security.yml
-    inventory: "System Update | Managed Hosts"
+    inventory: "{{ default_inventory }}"
     become_enabled: true
     ask_limit_on_launch: true
     ask_variables_on_launch: false
     ask_credential_on_launch: true
     credentials:
-      - "APD Machine Credential"
+      - "{{ machine_credential }}"
     verbosity: 1
     survey_enabled: true
     extra_vars:
@@ -116,13 +116,13 @@ controller_templates:
     organization: "{{ aap_organization }}"
     project: "System Update | Automation"
     playbook: playbooks/patch_cve.yml
-    inventory: "System Update | Managed Hosts"
+    inventory: "{{ default_inventory }}"
     become_enabled: true
     ask_limit_on_launch: true
     ask_variables_on_launch: false
     ask_credential_on_launch: true
     credentials:
-      - "APD Machine Credential"
+      - "{{ machine_credential }}"
     verbosity: 1
     survey_enabled: true
     extra_vars:
@@ -166,13 +166,13 @@ controller_templates:
     organization: "{{ aap_organization }}"
     project: "System Update | Automation"
     playbook: playbooks/patch_windows_only.yml
-    inventory: "System Update | Managed Hosts"
+    inventory: "{{ default_inventory }}"
     become_enabled: false
     ask_limit_on_launch: true
     ask_variables_on_launch: false
     ask_credential_on_launch: true
     credentials:
-      - "APD Machine Credential"
+      - "{{ machine_credential }}"
     verbosity: 1
     survey_enabled: true
     extra_vars:
@@ -214,13 +214,13 @@ controller_templates:
     organization: "{{ aap_organization }}"
     project: "System Update | Automation"
     playbook: playbooks/patch_with_servicenow.yml
-    inventory: "System Update | Managed Hosts"
+    inventory: "{{ default_inventory }}"
     become_enabled: true
     ask_limit_on_launch: true
     ask_variables_on_launch: false
     ask_credential_on_launch: true
     credentials:
-      - "APD Machine Credential"
+      - "{{ machine_credential }}"
     verbosity: 1
     survey_enabled: true
     extra_vars:
@@ -297,13 +297,13 @@ controller_templates:
     organization: "{{ aap_organization }}"
     project: "System Update | Automation"
     playbook: playbooks/patch_with_snapshot_rollback.yml
-    inventory: "System Update | Managed Hosts"
+    inventory: "{{ default_inventory }}"
     become_enabled: true
     ask_limit_on_launch: true
     ask_variables_on_launch: false
     ask_credential_on_launch: true
     credentials:
-      - "APD Machine Credential"
+      - "{{ machine_credential }}"
     verbosity: 1
     survey_enabled: true
     extra_vars:
@@ -384,13 +384,13 @@ controller_templates:
     organization: "{{ aap_organization }}"
     project: "System Update | Automation"
     playbook: playbooks/setup_report_server.yml
-    inventory: "System Update | Managed Hosts"
+    inventory: "{{ default_inventory }}"
     become_enabled: true
     ask_limit_on_launch: false
     ask_variables_on_launch: false
     ask_credential_on_launch: true
     credentials:
-      - "APD Machine Credential"
+      - "{{ machine_credential }}"
     verbosity: 1
     survey_enabled: false
     extra_vars: {}
