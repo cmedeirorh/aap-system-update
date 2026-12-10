@@ -68,6 +68,15 @@ CREATE TABLE IF NOT EXISTS available_updates (
     available_version TEXT
 );
 
+CREATE TABLE IF NOT EXISTS available_update_cves (
+    id           SERIAL PRIMARY KEY,
+    host_id      INTEGER NOT NULL REFERENCES patch_hosts(id) ON DELETE CASCADE,
+    scanned_at   TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    cve_id       TEXT NOT NULL,
+    severity     TEXT,
+    package_name TEXT NOT NULL
+);
+
 -- Indexes
 CREATE INDEX IF NOT EXISTS idx_patch_runs_host        ON patch_runs(host_id);
 CREATE INDEX IF NOT EXISTS idx_patch_runs_started     ON patch_runs(started_at DESC);
@@ -78,3 +87,5 @@ CREATE INDEX IF NOT EXISTS idx_system_facts_host      ON system_facts(host_id);
 CREATE INDEX IF NOT EXISTS idx_system_facts_captured  ON system_facts(captured_at DESC);
 CREATE INDEX IF NOT EXISTS idx_available_updates_host    ON available_updates(host_id);
 CREATE INDEX IF NOT EXISTS idx_available_updates_scanned ON available_updates(scanned_at DESC);
+CREATE INDEX IF NOT EXISTS idx_available_update_cves_host ON available_update_cves(host_id);
+CREATE INDEX IF NOT EXISTS idx_available_update_cves_cve  ON available_update_cves(cve_id);

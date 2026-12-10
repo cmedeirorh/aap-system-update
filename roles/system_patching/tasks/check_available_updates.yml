@@ -1,7 +1,11 @@
 ---
 # =============================================================================
 # CHECK AVAILABLE UPDATES — read-only, no changes applied to managed nodes
-# Sets fact: _available_updates — list of {package_name, available_version}
+# Sets facts:
+#   _available_updates     — list of {package_name, available_version}
+#   _available_update_cves — list of {cve_id, severity, package_name}
+#                            (populated for RHEL/Amazon via dnf updateinfo;
+#                             empty list on other OS families)
 # =============================================================================
 
 # --- RHEL / CentOS / Rocky / AlmaLinux / Oracle / Fedora ------------------
@@ -28,6 +32,32 @@
           {%- endfor -%}
           {{ updates }}
 
+    - name: Available Updates | dnf updateinfo list cves (RHEL family)
+      ansible.builtin.command:
+        cmd: dnf updateinfo list cves --security
+      register: _dnf_cves
+      changed_when: false
+      failed_when: false
+
+    - name: Available Updates | Parse CVEs (RHEL family)
+      ansible.builtin.set_fact:
+        _available_update_cves: >-
+          {%- set cves = [] -%}
+          {%- set seen = [] -%}
+          {%- for line in _dnf_cves.stdout_lines -%}
+            {%- set parts = line.split() -%}
+            {%- if parts | length >= 3 and parts[0] | regex_search('^CVE-') -%}
+              {%- set sev = parts[1].split('/')[0] -%}
+              {%- set pkg = parts[2] | regex_replace('-[0-9].*$', '') -%}
+              {%- set key = parts[0] ~ ':' ~ pkg -%}
+              {%- if key not in seen -%}
+                {%- if seen.append(key) -%}{%- endif -%}
+                {%- if cves.append({'cve_id': parts[0], 'severity': sev, 'package_name': pkg}) -%}{%- endif -%}
+              {%- endif -%}
+            {%- endif -%}
+          {%- endfor -%}
+          {{ cves }}
+
 # --- Amazon Linux (dnf/yum) --------------------------------------------------
 - name: Available Updates | Collect (Amazon Linux)
   when: ansible_distribution == "Amazon"
@@ -51,6 +81,32 @@
             {%- endif -%}
           {%- endfor -%}
           {{ updates }}
+
+    - name: Available Updates | dnf updateinfo list cves (Amazon)
+      ansible.builtin.command:
+        cmd: dnf updateinfo list cves --security
+      register: _amazon_cves
+      changed_when: false
+      failed_when: false
+
+    - name: Available Updates | Parse CVEs (Amazon)
+      ansible.builtin.set_fact:
+        _available_update_cves: >-
+          {%- set cves = [] -%}
+          {%- set seen = [] -%}
+          {%- for line in _amazon_cves.stdout_lines -%}
+            {%- set parts = line.split() -%}
+            {%- if parts | length >= 3 and parts[0] | regex_search('^CVE-') -%}
+              {%- set sev = parts[1].split('/')[0] -%}
+              {%- set pkg = parts[2] | regex_replace('-[0-9].*$', '') -%}
+              {%- set key = parts[0] ~ ':' ~ pkg -%}
+              {%- if key not in seen -%}
+                {%- if seen.append(key) -%}{%- endif -%}
+                {%- if cves.append({'cve_id': parts[0], 'severity': sev, 'package_name': pkg}) -%}{%- endif -%}
+              {%- endif -%}
+            {%- endif -%}
+          {%- endfor -%}
+          {{ cves }}
 
 # --- Ubuntu / Debian ----------------------------------------------------------
 - name: Available Updates | Collect (Debian family)
@@ -83,6 +139,10 @@
           {%- endfor -%}
           {{ updates }}
 
+    - name: Available Updates | CVE linking not available on Debian/Ubuntu
+      ansible.builtin.set_fact:
+        _available_update_cves: []
+
 # --- SUSE / openSUSE ----------------------------------------------------------
 - name: Available Updates | Collect (SUSE family)
   when: ansible_os_family == "Suse"
@@ -110,6 +170,37 @@
           {%- endfor -%}
           {{ updates }}
 
+    - name: Available Updates | zypper list-patches (CVEs for SUSE)
+      ansible.builtin.command:
+        cmd: zypper --non-interactive list-patches --category security
+      register: _zypper_patches
+      changed_when: false
+      failed_when: false
+
+    - name: Available Updates | Parse CVEs from zypper patch names (SUSE)
+      ansible.builtin.set_fact:
+        _available_update_cves: >-
+          {%- set cves = [] -%}
+          {%- set seen = [] -%}
+          {%- for line in _zypper_patches.stdout_lines -%}
+            {%- set cols = line.split('|') -%}
+            {%- if cols | length >= 5 -%}
+              {%- set status = cols[0].strip() -%}
+              {%- set name   = cols[2].strip() -%}
+              {%- set sev    = cols[4].strip() | capitalize -%}
+              {%- if status != 'S' and name | regex_search('CVE-[0-9]+-[0-9]+') -%}
+                {%- for m in (name | regex_findall('CVE-[0-9]+-[0-9]+')) -%}
+                  {%- set key = m ~ ':' ~ name -%}
+                  {%- if key not in seen -%}
+                    {%- if seen.append(key) -%}{%- endif -%}
+                    {%- if cves.append({'cve_id': m, 'severity': sev, 'package_name': name}) -%}{%- endif -%}
+                  {%- endif -%}
+                {%- endfor -%}
+              {%- endif -%}
+            {%- endif -%}
+          {%- endfor -%}
+          {{ cves }}
+
 # --- Windows ------------------------------------------------------------------
 - name: Available Updates | Collect (Windows)
   when: ansible_os_family == "Windows"
@@ -132,12 +223,23 @@
           {%- endfor -%}
           {{ updates }}
 
-# --- Ensure fact is always defined -------------------------------------------
+    - name: Available Updates | CVE linking not available on Windows
+      ansible.builtin.set_fact:
+        _available_update_cves: []
+
+# --- Ensure facts are always defined -----------------------------------------
 - name: Available Updates | Default to empty list if OS not matched
   ansible.builtin.set_fact:
     _available_updates: []
   when: _available_updates is not defined
 
+- name: Available Updates | Default CVE list to empty if not collected
+  ansible.builtin.set_fact:
+    _available_update_cves: []
+  when: _available_update_cves is not defined
+
 - name: Available Updates | Report summary
   ansible.builtin.debug:
-    msg: "{{ inventory_hostname }}: {{ _available_updates | length }} package(s) available for update"
+    msg: >-
+      {{ inventory_hostname }}: {{ _available_updates | length }} package(s) available,
+      {{ _available_update_cves | length }} CVE(s) linked
