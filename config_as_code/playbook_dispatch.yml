@@ -16,7 +16,7 @@
 #   export CONTROLLER_PASSWORD=secret
 #   ansible-playbook config_as_code/playbook_dispatch.yml
 #
-# Override the target organization (default: Default):
+# Override the target organization (default: Ansible Product Demos (APD)):
 #   -e aap_organization="My Org"
 #
 # Prerequisites:
@@ -30,13 +30,9 @@
 
   vars:
     controller_validate_certs: true
-<<<<<<< HEAD
-    aap_organization: Default
+    aap_organization: "Ansible Product Demos (APD)"
     machine_credential: "APD Machine Credential"
     default_inventory: "Ansible Product Demos Inventory"
-=======
-    aap_organization: "Ansible Product Demos (APD)"
->>>>>>> 64afecca7aa91e9592545d4e5b01a4e207c97233c38fdfcacf001b676db5d287
 
   environment:
     CONTROLLER_HOST: "{{ controller_hostname | default(lookup('env', 'CONTROLLER_HOST')) }}"
