@@ -62,6 +62,15 @@
     mode: "0640"
   notify: Restart grafana container
 
+- name: Grafana | Copy historical trends dashboard
+  ansible.builtin.copy:
+    src: grafana/historical_trends.json
+    dest: "{{ report_config_base }}/grafana/dashboards/historical_trends.json"
+    owner: "{{ report_system_user }}"
+    group: "{{ report_system_group }}"
+    mode: "0640"
+  notify: Restart grafana container
+
 - name: Grafana | Write Quadlet container unit
   ansible.builtin.template:
     src: grafana.container.j2

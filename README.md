@@ -666,7 +666,7 @@ Every patching run will now:
 
 ### Available-Updates Scan (read-only)
 
-The **System Update | Collect Available Updates** job template runs `playbooks/report_available_updates.yml`. It collects all packages available for update on each managed node using read-only OS commands — **no changes are applied**.
+The **System Update | Scan for Available Updates** job template runs `playbooks/report_available_updates.yml`. It collects all packages available for update on each managed node using read-only OS commands — **no changes are applied**.
 
 | OS Family | Command used |
 |-----------|-------------|
@@ -705,7 +705,7 @@ Each patch execution writes the following to the report database:
 | `patch_packages` | One row per updated package |
 | `cve_findings` | One row per CVE per scan phase (pre + post); `fixed_in_run` flag computed from diff |
 | `system_facts` | Full JSONB snapshot: memory, CPUs, virtualisation type, Ansible version |
-| `available_updates` | One row per available package (populated by the **Collect Available Updates** template, not by patching runs) |
+| `available_updates` | One row per available package (populated by the **Scan for Available Updates** template, not by patching runs) |
 
 The `run_uuid` is generated at the start of every patching play using `ansible_date_time.iso8601_micro | to_uuid`, making each run uniquely traceable across all five patch tables.
 
@@ -890,7 +890,7 @@ The `config_as_code/` folder contains all AAP objects needed to run this automat
 | Credential types | `System Update \| ServiceNow`, `System Update \| VMware Snapshot`, `System Update \| Report Server`, `System Update \| AAP Token` |
 | Project | `System Update \| Automation` (this repo, `main` branch, SCM-on-launch) |
 | Inventory | `System Update \| Managed Hosts` + SCM source from `inventories/hosts.yml` |
-| Job templates | Security Patching, CVE Patching, Windows Patching, ServiceNow Patching, Snapshot Patching, Setup Report Server, **Collect Available Updates** |
+| Job templates | Security Patching, CVE Patching, Windows Patching, ServiceNow Patching, Snapshot Patching, Setup Report Server, **Scan for Available Updates** |
 | Workflow job templates | Full Patch Workflow, ServiceNow Patch Workflow, Setup Report Server Workflow |
 
 ### Prerequisites

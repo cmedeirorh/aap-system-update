@@ -458,9 +458,9 @@ controller_templates:
           max: 32768
 
   # ---------------------------------------------------------------------------
-  # Collect Available Updates (read-only audit)
+  # Scan for Available Updates (read-only audit)
   # ---------------------------------------------------------------------------
-  - name: "System Update | Collect Available Updates"
+  - name: "System Update | Scan for Available Updates"
     description: >-
       Read-only inventory scan that collects all packages available for update on each
       managed node and optionally pushes results to the centralised report database.

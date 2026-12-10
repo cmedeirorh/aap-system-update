@@ -2,14 +2,13 @@
 controller_workflows:
 
   # ---------------------------------------------------------------------------
-  # Full Patch Workflow — project sync → patch all platforms → (always) report
+  # Full Patch Workflow — parallel sync → pre-scan → patch → post-scan
   # ---------------------------------------------------------------------------
   - name: "System Update | Full Patch Workflow"
     description: >-
-      End-to-end patch workflow. Syncs the project, applies security patches
-      across all platforms with CVE scanning and centralised reporting.
-      A failure in patching records the failed status in the report database
-      but does not prevent the report database push.
+      End-to-end patch workflow. Syncs the project and inventory in parallel,
+      scans for available updates, applies security patches with CVE scanning,
+      then rescans to confirm all vulnerabilities are resolved.
     organization: "{{ aap_organization }}"
     inventory: "{{ default_inventory }}"
     ask_limit_on_launch: true
@@ -64,27 +63,42 @@ controller_workflows:
 
     simplified_workflow_nodes:
 
-      # Node 1: Sync the project so all playbooks are up to date
+      # Nodes 1 & 2: Sync project and inventory in parallel (both are root nodes)
       - identifier: sync-project
         unified_job_template: "System Update | Automation"
         organization: "{{ aap_organization }}"
         success_nodes:
-          - sync-inventory
+          - scan-pre
         failure_nodes: []
 
-      # Node 2: Sync the SCM inventory after the project sync
       - identifier: sync-inventory
         unified_job_template: "System Update | SCM Inventory"
         organization: "{{ aap_organization }}"
         success_nodes:
+          - scan-pre
+        failure_nodes: []
+
+      # Node 3: Baseline scan — waits for both syncs to complete
+      - identifier: scan-pre
+        unified_job_template: "System Update | Scan for Available Updates"
+        organization: "{{ aap_organization }}"
+        all_parents_must_converge: true
+        success_nodes:
           - apply-patches
         failure_nodes: []
 
-      # Node 3: Apply patches (the main job)
+      # Node 4: Apply patches
       - identifier: apply-patches
         unified_job_template: "System Update | Security Patching"
         organization: "{{ aap_organization }}"
-        all_parents_must_converge: true
+        success_nodes:
+          - scan-post
+        failure_nodes: []
+
+      # Node 5: Post-patch scan — confirms vulnerabilities are resolved
+      - identifier: scan-post
+        unified_job_template: "System Update | Scan for Available Updates"
+        organization: "{{ aap_organization }}"
         success_nodes: []
         failure_nodes: []
 

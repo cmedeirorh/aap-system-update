@@ -58,6 +58,17 @@
       "tooltip": "Drill into a single host",
       "type": "dashboards",
       "url": ""
+    },
+    {
+      "asDropdown": false,
+      "icon": "chart-line",
+      "includeVars": true,
+      "keepTime": true,
+      "tags": [],
+      "targetBlank": false,
+      "title": "Historical Trends",
+      "type": "link",
+      "url": "/d/historical-trends/historical-security-trends"
     }
   ],
   "panels": [
