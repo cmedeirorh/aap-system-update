@@ -18,6 +18,10 @@ controller_templates:
     ask_limit_on_launch: true
     ask_variables_on_launch: false
     ask_credential_on_launch: true
+    credentials:
+      - name: "APD Machine Credential"
+        credential_type: Machine
+    verbosity: 1
     survey_enabled: true
     extra_vars:
       patch_generate_report: true
@@ -118,6 +122,10 @@ controller_templates:
     ask_limit_on_launch: true
     ask_variables_on_launch: false
     ask_credential_on_launch: true
+    credentials:
+      - name: "APD Machine Credential"
+        credential_type: Machine
+    verbosity: 1
     survey_enabled: true
     extra_vars:
       patch_mode: cve
@@ -165,6 +173,10 @@ controller_templates:
     ask_limit_on_launch: true
     ask_variables_on_launch: false
     ask_credential_on_launch: true
+    credentials:
+      - name: "APD Machine Credential"
+        credential_type: Machine
+    verbosity: 1
     survey_enabled: true
     extra_vars:
       patch_generate_report: true
@@ -210,6 +222,10 @@ controller_templates:
     ask_limit_on_launch: true
     ask_variables_on_launch: false
     ask_credential_on_launch: true
+    credentials:
+      - name: "APD Machine Credential"
+        credential_type: Machine
+    verbosity: 1
     survey_enabled: true
     extra_vars:
       patch_mode: security
@@ -290,6 +306,10 @@ controller_templates:
     ask_limit_on_launch: true
     ask_variables_on_launch: false
     ask_credential_on_launch: true
+    credentials:
+      - name: "APD Machine Credential"
+        credential_type: Machine
+    verbosity: 1
     survey_enabled: true
     extra_vars:
       patch_mode: security
@@ -374,5 +394,9 @@ controller_templates:
     ask_limit_on_launch: false
     ask_variables_on_launch: false
     ask_credential_on_launch: true
+    credentials:
+      - name: "APD Machine Credential"
+        credential_type: Machine
+    verbosity: 1
     survey_enabled: false
     extra_vars: {}
