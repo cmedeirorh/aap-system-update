@@ -172,3 +172,31 @@ controller_workflows:
         all_parents_must_converge: true
         success_nodes: []
         failure_nodes: []
+
+  # ---------------------------------------------------------------------------
+  # Setup Report Server Workflow — project sync → deploy reporting stack
+  # ---------------------------------------------------------------------------
+  - name: "System Update | Setup Report Server Workflow"
+    description: >-
+      Syncs the project and deploys the centralised patch reporting stack
+      (PostgreSQL 16 + Grafana 11 via Quadlet podman) on the designated
+      RHEL 9+ report node. Run this once before executing any patch workflows
+      that push results to the report database.
+    organization: "{{ aap_organization }}"
+    inventory: "System Update | Managed Hosts"
+    ask_limit_on_launch: false
+    survey_enabled: false
+
+    simplified_workflow_nodes:
+
+      - identifier: sync-project
+        unified_job_template: "System Update | Automation"
+        success_nodes:
+          - setup-report-server
+        failure_nodes: []
+
+      - identifier: setup-report-server
+        unified_job_template: "System Update | Setup Report Server"
+        all_parents_must_converge: true
+        success_nodes: []
+        failure_nodes: []
