@@ -21,9 +21,9 @@
     patch_run_uuid: "{{ ansible_date_time.iso8601_micro | to_uuid }}"
   tags: [always]
 
-- name: Normalize patch_cve_ids to list (handles string or list from survey/extra_vars)
+- name: Normalize patch_cve_ids to list (extra_vars cannot be overridden by set_fact)
   ansible.builtin.set_fact:
-    patch_cve_ids: "{{ [patch_cve_ids] | flatten | join(',') | split(',') | map('trim') | reject('equalto', '') | list }}"
+    _patch_cve_ids_list: "{{ [patch_cve_ids] | flatten | join(',') | split(',') | map('trim') | reject('equalto', '') | list }}"
   tags: [always]
 
 - name: Check maintenance window
@@ -72,7 +72,7 @@
   ansible.builtin.include_tasks: cve_lookup.yml
   when:
     - patch_mode == "cve"
-    - patch_cve_ids | length > 0
+    - patch_cve_ids | string | length > 0
   tags: [cve]
 
 # ---------------------------------------------------------------------------
