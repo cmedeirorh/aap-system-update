@@ -283,3 +283,103 @@ controller_workflows:
         all_parents_must_converge: true
         success_nodes: []
         failure_nodes: []
+
+  # ===========================================================================
+  # Maintenance Validation — Full Validation Workflow
+  # ===========================================================================
+  - name: Maintenance Validation | Full Validation Workflow
+    description: >-
+      Orchestrates all post-maintenance health checks in parallel:
+      system, services, applications, containers, PostgreSQL, filesystem, and logs.
+      Each node runs independently so a failure in one category does not block the others.
+    organization: Default
+    inventory: "{{ cac_inventory }}"
+    survey_enabled: true
+    survey_spec:
+      name: Maintenance Validation | Full Validation Workflow Survey
+      description: Select which check categories to include in this maintenance validation run
+      spec:
+        - question_name: Run system checks?
+          question_description: Check uptime, kernel version, disk space, and pending reboot status
+          variable: wf_run_system_checks
+          type: multiplechoice
+          choices: "true\nfalse"
+          default: "true"
+          required: true
+
+        - question_name: Run service checks?
+          question_description: Verify that required systemd services are active and enabled at boot
+          variable: wf_run_service_checks
+          type: multiplechoice
+          choices: "true\nfalse"
+          default: "true"
+          required: true
+
+        - question_name: Run application checks?
+          question_description: Verify application processes are running on expected ports and URLs
+          variable: wf_run_application_checks
+          type: multiplechoice
+          choices: "true\nfalse"
+          default: "false"
+          required: true
+
+        - question_name: Run container checks?
+          question_description: Verify Podman or Docker containers and pods are running
+          variable: wf_run_container_checks
+          type: multiplechoice
+          choices: "true\nfalse"
+          default: "false"
+          required: true
+
+        - question_name: Run PostgreSQL checks?
+          question_description: Verify PostgreSQL connectivity, version, databases, and replication lag
+          variable: wf_run_postgresql_checks
+          type: multiplechoice
+          choices: "true\nfalse"
+          default: "false"
+          required: true
+
+        - question_name: Run filesystem checks?
+          question_description: Verify mount points, LVM, and software RAID health
+          variable: wf_run_filesystem_checks
+          type: multiplechoice
+          choices: "true\nfalse"
+          default: "false"
+          required: true
+
+        - question_name: Run log/journal checks?
+          question_description: Scan the systemd journal for errors and custom patterns
+          variable: wf_run_log_checks
+          type: multiplechoice
+          choices: "true\nfalse"
+          default: "false"
+          required: true
+
+    simplified_workflow_nodes:
+      - identifier: system-checks
+        unified_job_template: Maintenance Validation | System Checks
+        all_parents_must_converge: false
+
+      - identifier: service-checks
+        unified_job_template: Maintenance Validation | Service Checks
+        all_parents_must_converge: false
+
+      - identifier: application-checks
+        unified_job_template: Maintenance Validation | Application Checks
+        all_parents_must_converge: false
+
+      - identifier: container-checks
+        unified_job_template: Maintenance Validation | Container Checks
+        all_parents_must_converge: false
+
+      - identifier: postgresql-checks
+        unified_job_template: Maintenance Validation | PostgreSQL Checks
+        all_parents_must_converge: false
+
+      - identifier: filesystem-checks
+        unified_job_template: Maintenance Validation | Filesystem Checks
+        all_parents_must_converge: false
+
+      - identifier: log-checks
+        unified_job_template: Maintenance Validation | Log and Journal Checks
+        all_parents_must_converge: false

@@ -5,7 +5,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 ## Common Commands
 
 ```bash
-# Install all required Ansible collections
+# Install all required Ansible collections (includes ansible.platform, ansible.controller, infra.aap_configuration, containers.podman, and patching collections)
 ansible-galaxy collection install -r collections/requirements.yml
 
 # Run a playbook (inventory defaults to inventories/hosts.yml via ansible.cfg)
@@ -35,6 +35,14 @@ ansible windows_host -m ansible.windows.win_ping
 
 # Check OS family of a host
 ansible myhost -m setup -a "filter=ansible_os_family"
+
+# Post-maintenance health checks
+ansible-playbook playbooks/maintenance_validation.yml -l rhel_servers
+ansible-playbook playbooks/maintenance_validation_simple.yml   # role defaults only
+ansible-playbook tests/test_maintenance_validation.yml -c local -i localhost,
+
+# Spin up test environment for maintenance_validation (nginx, gunicorn, Redis, PostgreSQL, podman)
+ansible-playbook setup/setup_test_env.yml -i localhost, -c local
 
 # Molecule testing (requires Molecule and Docker)
 molecule test
@@ -68,6 +76,26 @@ The core role. `tasks/main.yml` is the orchestrator — it calls sub-task files 
 
 **`patch_run_uuid`**: Generated from `awx_job_id` (when running in AAP) or `ansible_date_time.iso8601_micro` via `to_uuid`. Used as the foreign key across all five report database tables (`patch_runs`, `patch_packages`, `cve_findings`, `system_facts`, `available_updates`).
 
+### Role: `maintenance_validation`
+
+Runs after a patching window, reboot, or OS update to verify the system came back healthy. All categories are disabled by default; `tasks/main.yml` conditionally includes each sub-task file based on its `_enabled` flag.
+
+Seven sub-task files map to seven check categories:
+
+| File | Checks |
+|---|---|
+| `system_checks.yml` | Uptime (proves reboot), kernel version, disk free %, pending reboot flag |
+| `service_checks.yml` | systemd `active` + `enabled` per listed service, with retry |
+| `application_checks.yml` | `pgrep`, PID file, `wait_for port`, HTTP URI + status code |
+| `container_checks.yml` | `podman`/`docker inspect` → `running`; `podman pod inspect` for pods; runtime auto-detected |
+| `postgresql_checks.yml` | `pg_isready`, version, DB existence via `pg_database`, R/W temp-table test, replication lag |
+| `filesystem_checks.yml` | Mount point presence (`ansible_mounts`), LVM (`vgs`), mdadm RAID (`/proc/mdstat`) |
+| `log_checks.yml` | `journalctl -p 3 -b 0` error scan (warn or fail), `journalctl --grep` per custom pattern |
+
+**Survey wrapper**: `playbooks/maintenance_validation_survey.yml` converts comma-separated strings from AAP survey answers into the YAML lists the role expects (e.g., `health_check_services_csv` → `health_check_services`).
+
+**Test environment**: `setup/` contains playbooks that build nginx, gunicorn, Celery, Redis, PostgreSQL, and podman resources on a local host so all check categories can be exercised. Run `setup/setup_test_env.yml` to provision everything at once.
+
 ### Role: `report_server`
 
 Deploys a centralised reporting stack on a RHEL 9+ host using rootless podman containers managed by systemd Quadlet units:
@@ -82,7 +110,11 @@ Deploys a centralised reporting stack on a RHEL 9+ host using rootless podman co
 
 `playbook_dispatch.yml` is the entry point. It runs on `localhost`, loads every `.yml` file in the `config_as_code/` directory via `include_vars`, then calls `infra.aap_configuration.dispatch` to create/update all AAP objects idempotently.
 
-Resources defined: organization, 4 custom credential types, project (this repo), inventory with SCM source, 7 job templates (all with `ask_credential_on_launch: true`), 3 workflow job templates.
+Key vars in the dispatch playbook: `aap_organization` (default `"Ansible Product Demos (APD)"`), `machine_credential`, `default_inventory`, `cac_inventory` (default `"Maintenance Validation"` — inventory used by PMC job templates).
+
+**System Update resources** (under `{{ aap_organization }}`): 4 custom credential types, 1 project, 1 inventory with SCM source, 7 job templates, 3 workflow job templates.
+
+**Maintenance Validation resources** (under `Default` org): 1 project (this repo), 1 placeholder inventory, 8 survey-driven job templates (one per check category plus a full-check template), 1 workflow that runs all 7 category templates in parallel.
 
 ## Key Design Decisions
 

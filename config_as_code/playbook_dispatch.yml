@@ -33,6 +33,7 @@
     aap_organization: "Ansible Product Demos (APD)"
     machine_credential: "APD Machine Credential"
     default_inventory: "Ansible Product Demos Inventory"
+    cac_inventory: "Maintenance Validation"
 
   environment:
     CONTROLLER_HOST: "{{ controller_hostname | default(lookup('env', 'CONTROLLER_HOST')) }}"

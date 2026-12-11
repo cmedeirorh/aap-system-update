@@ -24,8 +24,12 @@ collections:
   # - name: community.postgresql
   #   version: ">=3.4.0"
 
+  - name: ansible.platform
+
+  - name: ansible.controller
+
   - name: infra.aap_configuration
-    version: ">=2.9.0"
+    version: ">=4.7.0"
 
   # Optional: required only for VMware snapshots
   # - name: community.vmware

@@ -886,12 +886,12 @@ The `config_as_code/` folder contains all AAP objects needed to run this automat
 
 | Resource type | Objects |
 |---------------|---------|
-| Organization | `Ansible Product Demos (APD)` |
+| Organizations | `Ansible Product Demos (APD)`, `Default` |
 | Credential types | `System Update \| ServiceNow`, `System Update \| VMware Snapshot`, `System Update \| Report Server`, `System Update \| AAP Token` |
-| Project | `System Update \| Automation` (this repo, `main` branch, SCM-on-launch) |
-| Inventory | `System Update \| Managed Hosts` + SCM source from `inventories/hosts.yml` |
-| Job templates | Security Patching, CVE Patching, Windows Patching, ServiceNow Patching, Snapshot Patching, Setup Report Server, **Scan for Available Updates** |
-| Workflow job templates | Full Patch Workflow, ServiceNow Patch Workflow, Setup Report Server Workflow |
+| Projects | `System Update \| Automation` (this repo, `main` branch, SCM-on-launch), `Maintenance Validation` |
+| Inventories | `System Update \| Managed Hosts` + SCM source from `inventories/hosts.yml`, `Maintenance Validation` (placeholder) |
+| Job templates | Security Patching, CVE Patching, Windows Patching, ServiceNow Patching, Snapshot Patching, Setup Report Server, **Scan for Available Updates**, **8 Maintenance Validation check templates** |
+| Workflow job templates | Full Patch Workflow, ServiceNow Patch Workflow, Setup Report Server Workflow, **Maintenance Validation | Full Validation Workflow** |
 
 ### Prerequisites
 
@@ -1134,6 +1134,128 @@ aap-system-update/
             ├── patch_windows.yml  # Windows Server
             ├── rollback.yml       # Rollback procedures
             └── notify.yml         # Slack / email / webhook
+```
+
+---
+
+## Post-Maintenance Health Checks
+
+After a patching window, kernel update, or reboot it is easy to miss a service that failed to restart, a mount that did not come back, or a kernel that did not update. The `maintenance_validation` role automates that verification step and fails loudly before the next change window begins.
+
+### Check categories
+
+All categories are **disabled by default** — enable only the ones relevant to each host or group.
+
+| Category | What is checked |
+|---|---|
+| **System / OS** | Uptime (confirms reboot occurred), kernel version, disk free space per mount, pending reboot flag |
+| **Services** | systemd units are `active` and `enabled` at boot |
+| **Applications** | Process alive (`pgrep`), PID file valid, TCP port listening, HTTP endpoint returns expected status code |
+| **Containers / Pods** | podman or docker containers/pods are in `running` state; runtime auto-detected |
+| **PostgreSQL** | `pg_isready`, minimum version, required databases exist, optional R/W temp-table test, replication lag |
+| **Filesystem** | Required mount points present, LVM volume groups healthy (`vgs`), mdadm RAID not degraded (`/proc/mdstat`) |
+| **Log / Journal** | `journalctl -p 3 -b 0` error scan (warn or fail), custom regex pattern scan |
+
+All checks include configurable retry logic (`health_check_retries`, `health_check_delay`) so transient startup delays after a cold reboot don't cause false failures.
+
+### Quick start
+
+```bash
+# Run all configured checks against your inventory
+ansible-playbook playbooks/maintenance_validation.yml -i inventories/hosts.yml
+
+# Limit to a specific group
+ansible-playbook playbooks/maintenance_validation.yml -l rhel_servers
+
+# Minimal — uses all role defaults (all categories disabled; override via group_vars)
+ansible-playbook playbooks/maintenance_validation_simple.yml
+
+# Smoke-test locally
+ansible-playbook tests/test_maintenance_validation.yml -c local -i localhost,
+```
+
+### Key variables
+
+```yaml
+# Retry tuning (increase after cold reboots)
+health_check_retries: 5
+health_check_delay: 10
+
+# Enable categories
+health_check_system_enabled: true
+health_check_services_enabled: true
+health_check_applications_enabled: true
+health_check_containers_enabled: true
+health_check_postgresql_enabled: true
+health_check_filesystem_enabled: true
+health_check_log_enabled: true
+
+# System checks
+health_check_system_max_uptime_seconds: 3600   # fail if uptime > 1h (proves reboot happened)
+health_check_system_expected_kernel: "5.14.0-427.13.1.el9_4.x86_64"
+health_check_system_disk_min_free_percent: 15
+health_check_system_disk_check_mounts: ["/", "/boot", "/var"]
+health_check_system_check_pending_reboot: true
+
+# Service checks
+health_check_services:
+  - name: nginx
+  - name: sshd
+  - name: postgresql
+
+# Application checks
+health_check_applications:
+  - name: API Server
+    process: gunicorn
+    port: 8000
+    url: http://localhost:8000/healthz
+
+# Container checks
+health_check_containers:
+  - name: my-app
+    runtime: podman
+  - name: my-pod
+    runtime: podman
+    type: pod
+
+# PostgreSQL checks
+health_check_postgresql_enabled: true
+health_check_postgresql_databases: [production_db]
+health_check_postgresql_run_rw_test: true
+health_check_postgresql_min_version: "16"
+
+# Log checks
+health_check_log_journal_errors: true
+health_check_log_fail_on_journal_errors: false   # warn only; set true to fail the play
+health_check_log_patterns: ["segfault", "OOM killer", "kernel panic"]
+```
+
+See [`roles/maintenance_validation/defaults/main.yml`](roles/maintenance_validation/defaults/main.yml) for all variables and their defaults, and [`roles/maintenance_validation/README.md`](roles/maintenance_validation/README.md) for the full check reference.
+
+### AAP integration
+
+The CaC in `config_as_code/` creates 8 survey-driven job templates (one per check category plus a full-check template) and a **Maintenance Validation | Full Validation Workflow** that runs all categories in parallel.
+
+```
+Launch workflow
+       │
+       ├─► Maintenance Validation | System Checks
+       ├─► Maintenance Validation | Service Checks
+       ├─► Maintenance Validation | Application Checks
+       ├─► Maintenance Validation | Container Checks
+       ├─► Maintenance Validation | PostgreSQL Checks
+       ├─► Maintenance Validation | Filesystem Checks
+       └─► Maintenance Validation | Log and Journal Checks
+```
+
+Survey answers for list-type variables (services, containers, databases, etc.) are passed as comma-separated strings via `playbooks/maintenance_validation_survey.yml`, which converts them to the YAML lists the role expects.
+
+### Test environment setup
+
+The `setup/` directory contains playbooks that build a local test environment with all the services the checks can verify (nginx, gunicorn, Celery, Redis, PostgreSQL, podman containers):
+
+```bash
+ansible-playbook setup/setup_test_env.yml -i localhost, -c local
 ```
 
 ---
