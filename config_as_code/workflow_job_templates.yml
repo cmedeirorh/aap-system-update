@@ -571,9 +571,7 @@ controller_workflows:
       - identifier: post-scan
         unified_job_template: "System Update | Scan for Available Updates"
         organization: "{{ aap_organization }}"
-        success_nodes:
-          - maintenance-validation
-        failure_nodes:
+        always_nodes:
           - maintenance-validation
 
       # Phase 7: Maintenance validation — verifies system health after patching
@@ -586,9 +584,7 @@ controller_workflows:
           health_check_system_enabled: "true"
           health_check_system_check_pending_reboot: "true"
           health_check_services_enabled: "true"
-        success_nodes:
-          - close-cr-success
-        failure_nodes:
+        always_nodes:
           - close-cr-success
 
       # Phase 8a: Close CR — patches applied and validation complete
