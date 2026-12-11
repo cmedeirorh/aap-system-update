@@ -1065,3 +1065,206 @@ controller_templates:
           type: text
           default: ""
           required: false
+
+  # ---------------------------------------------------------------------------
+  # ServiceNow Create CR (ITSM Full Patch Workflow — step 1)
+  # ---------------------------------------------------------------------------
+  - name: "System Update | ServiceNow Create CR"
+    description: >-
+      Creates a ServiceNow Change Request for an upcoming automated patch run and
+      exposes the CR number via set_stats for downstream workflow nodes. Runs on
+      localhost. Used as step 1 of the ITSM Full Patch Workflow.
+    job_type: run
+    organization: "{{ aap_organization }}"
+    project: "System Update | Automation"
+    playbook: playbooks/servicenow_create_cr.yml
+    inventory: "{{ default_inventory }}"
+    become_enabled: false
+    ask_limit_on_launch: false
+    ask_variables_on_launch: false
+    ask_credential_on_launch: true
+    verbosity: 1
+    survey_enabled: true
+    extra_vars:
+      patch_mode: security
+    survey_spec:
+      name: "Create CR Options"
+      description: "Change Request fields and patch scope details"
+      spec:
+        - question_name: Patch Mode
+          question_description: "What type of updates will be applied"
+          variable: patch_mode
+          type: multiplechoice
+          choices:
+            - security
+            - all
+            - cve
+            - custom
+          default: security
+          required: true
+
+        - question_name: Minimum Severity
+          question_description: "Minimum advisory severity to patch (security mode only)"
+          variable: patch_min_severity
+          type: multiplechoice
+          choices:
+            - critical
+            - important
+            - moderate
+            - low
+          default: moderate
+          required: true
+
+        - question_name: CVE IDs
+          question_description: "Comma-separated CVE IDs (only used when Patch Mode is 'cve')"
+          variable: patch_cve_ids
+          type: text
+          default: ""
+          required: false
+          min: 0
+          max: 1024
+
+        - question_name: Target Scope
+          question_description: >-
+            Human-readable description of the target hosts shown in the CR description.
+            Example: "all RHEL 9 web servers" or "db-prod-01 through db-prod-04"
+          variable: patch_cr_target_scope
+          type: text
+          default: "all managed hosts"
+          required: false
+          min: 0
+          max: 256
+
+        - question_name: Assignment Group
+          question_description: "ServiceNow assignment group for the Change Request"
+          variable: patch_servicenow_cr_assignment_group
+          type: text
+          default: "Linux Operations"
+          required: false
+          min: 0
+          max: 128
+
+        - question_name: CR Priority
+          question_description: "Change Request priority (1=Critical, 2=High, 3=Moderate, 4=Low)"
+          variable: patch_servicenow_cr_priority
+          type: multiplechoice
+          choices:
+            - "1"
+            - "2"
+            - "3"
+            - "4"
+          default: "3"
+          required: false
+
+        - question_name: CR Risk
+          question_description: "Risk level for the Change Request"
+          variable: patch_servicenow_cr_risk
+          type: multiplechoice
+          choices:
+            - low
+            - medium
+            - high
+          default: low
+          required: false
+
+        - question_name: Report Server Hostname
+          question_description: "Hostname of the Grafana report server — linked in the CR description"
+          variable: patch_report_db_host
+          type: text
+          default: ""
+          required: false
+          min: 0
+          max: 253
+
+  # ---------------------------------------------------------------------------
+  # ServiceNow Close CR (ITSM Full Patch Workflow — final step)
+  # ---------------------------------------------------------------------------
+  - name: "System Update | ServiceNow Close CR"
+    description: >-
+      Closes an existing ServiceNow Change Request with the final patch outcome.
+      Transitions the CR through review → closed. Runs on localhost. Used as the
+      final step of the ITSM Full Patch Workflow via per-node extra_data.
+    job_type: run
+    organization: "{{ aap_organization }}"
+    project: "System Update | Automation"
+    playbook: playbooks/servicenow_close_cr.yml
+    inventory: "{{ default_inventory }}"
+    become_enabled: false
+    ask_limit_on_launch: false
+    ask_variables_on_launch: false
+    ask_credential_on_launch: true
+    verbosity: 1
+    survey_enabled: true
+    extra_vars:
+      patch_servicenow_close_code: successful
+    survey_spec:
+      name: "Close CR Options"
+      description: "CR closure parameters"
+      spec:
+        - question_name: CR Number
+          question_description: >-
+            ServiceNow CR number to close. When used in the ITSM Full Patch Workflow
+            this is set automatically via set_stats from the Create CR step.
+          variable: patch_servicenow_cr_number
+          type: text
+          default: ""
+          required: true
+          min: 1
+          max: 64
+
+        - question_name: Close Code
+          question_description: "Outcome code for the Change Request closure"
+          variable: patch_servicenow_close_code
+          type: multiplechoice
+          choices:
+            - successful
+            - unsuccessful
+            - skipped
+          default: successful
+          required: true
+
+        - question_name: Close Notes
+          question_description: "Additional notes added to the CR on closure"
+          variable: patch_servicenow_close_notes
+          type: textarea
+          default: ""
+          required: false
+          min: 0
+          max: 4096
+
+  # ---------------------------------------------------------------------------
+  # ITSM Workflow Patching — applies patches using an existing approved CR
+  # ---------------------------------------------------------------------------
+  - name: "System Update | ITSM Workflow Patching"
+    description: >-
+      Security patching step for use inside the ITSM Full Patch Workflow. Uses an
+      existing ServiceNow CR (created by the Create CR step) rather than creating
+      a new one, enforces that the CR is in 'Scheduled' state before patching, and
+      does not close the CR (the Close CR step handles that). CR number is passed
+      automatically via workflow set_stats from the Create CR step.
+    job_type: run
+    organization: "{{ aap_organization }}"
+    project: "System Update | Automation"
+    playbook: playbooks/patch_with_servicenow.yml
+    inventory: "{{ default_inventory }}"
+    become_enabled: true
+    ask_limit_on_launch: true
+    ask_variables_on_launch: false
+    ask_credential_on_launch: true
+    credentials:
+      - "{{ machine_credential }}"
+    verbosity: 1
+    survey_enabled: false
+    extra_vars:
+      patch_servicenow_enabled: true
+      patch_servicenow_cr_create: false
+      patch_servicenow_close_cr: false
+      patch_servicenow_enforce_cr_state: true
+      patch_servicenow_cr_approved_states:
+        - scheduled
+      patch_generate_report: true
+      patch_report_formats:
+        - html
+        - json
+      patch_cve_scan_enabled: true
+      patch_report_db_enabled: true

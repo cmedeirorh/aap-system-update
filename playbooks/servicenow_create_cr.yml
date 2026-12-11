@@ -1,0 +1,92 @@
+---
+# Creates a ServiceNow Change Request for an upcoming automated patch run.
+# Runs on localhost so it can be used as a standalone workflow step before patching begins.
+#
+# After this playbook runs, the CR number is exposed via set_stats and becomes
+# available as patch_servicenow_cr_number in all downstream workflow nodes.
+#
+# Required variables (inject via "System Update | ServiceNow" credential type):
+#   patch_servicenow_instance   - ServiceNow instance URL (e.g. https://myco.service-now.com)
+#   patch_servicenow_username   - ServiceNow username
+#   patch_servicenow_password   - ServiceNow password
+#
+# Optional overrides (all have defaults matching the system_patching role):
+#   patch_servicenow_cr_type              - Standard | Emergency | Normal (default: Standard)
+#   patch_servicenow_cr_category          - Software (default)
+#   patch_servicenow_cr_priority          - 1-4 (default: 3 = Moderate)
+#   patch_servicenow_cr_risk              - low | medium | high (default: low)
+#   patch_servicenow_cr_impact            - 1-3 (default: 3)
+#   patch_servicenow_cr_assignment_group  - Assignment group name
+#   patch_servicenow_cr_assigned_to       - Assigned-to user name
+#   patch_servicenow_cr_short_description - Short description override
+#   patch_servicenow_cr_description       - Long description override
+#   patch_mode                            - security | all | cve | custom (default: security)
+#   patch_min_severity                    - critical | important | moderate | low (default: moderate)
+#   patch_cr_target_scope                 - Human-readable scope string shown in the CR
+#   patch_report_db_host                  - Report server hostname (linked in CR description)
+#
+- name: Create ServiceNow Change Request for patch run
+  hosts: localhost
+  connection: local
+  gather_facts: true
+  become: false
+
+  tasks:
+    - name: Create Change Request
+      no_log: true
+      servicenow.itsm.change_request:
+        instance:
+          host: "{{ patch_servicenow_instance }}"
+          username: "{{ patch_servicenow_username }}"
+          password: "{{ patch_servicenow_password }}"
+        state: new
+        type: "{{ patch_servicenow_cr_type | default('Standard') | lower }}"
+        category: "{{ patch_servicenow_cr_category | default('Software') }}"
+        priority: "{{ patch_servicenow_cr_priority | default('3') }}"
+        risk: "{{ patch_servicenow_cr_risk | default('low') }}"
+        impact: "{{ patch_servicenow_cr_impact | default('3') }}"
+        assignment_group: "{{ patch_servicenow_cr_assignment_group | default('') }}"
+        assigned_to: "{{ patch_servicenow_cr_assigned_to | default('') if patch_servicenow_cr_assigned_to | default('') | length > 0 else omit }}"
+        short_description: >-
+          {{ patch_servicenow_cr_short_description | default(
+            'Automated ' + (patch_mode | default('security')) + ' patch run — ' +
+            (patch_cr_target_scope | default('managed hosts')) + ' — ' +
+            ansible_date_time.date
+          ) }}
+        description: |
+          {{ patch_servicenow_cr_description | default('Automated patch run initiated by Ansible Automation Platform.') }}
+
+          Patch Details:
+            Mode:              {{ patch_mode | default('security') }}
+            Minimum Severity:  {{ patch_min_severity | default('moderate') }}
+            Target Scope:      {{ patch_cr_target_scope | default('see AAP inventory limit') }}
+            Initiated:         {{ ansible_date_time.iso8601 }}
+            Initiated By:      Ansible Automation Platform
+
+          {% if patch_cve_ids is defined and patch_cve_ids | length > 0 %}
+          CVE IDs:
+          {% for cve in patch_cve_ids %}
+            - {{ cve }}
+          {% endfor %}
+          {% endif %}
+
+          Review the available-updates scan and CVE findings in the Grafana report
+          dashboard before approving this CR.
+          {% if patch_report_db_host | default('') | length > 0 %}
+          Dashboard: https://{{ patch_report_db_host }}/
+          {% endif %}
+
+          Once reviewed, set this CR to 'Scheduled' and approve the AAP approval
+          gate to allow patching to proceed. The automation will verify the CR
+          state before applying any updates.
+      register: _cr_result
+
+    - name: Expose CR number for downstream workflow nodes
+      ansible.builtin.set_stats:
+        data:
+          patch_servicenow_cr_number: "{{ _cr_result.record.number }}"
+        per_host: false
+
+    - name: Display CR number
+      ansible.builtin.debug:
+        msg: "Created Change Request: {{ _cr_result.record.number }} on {{ patch_servicenow_instance }}"

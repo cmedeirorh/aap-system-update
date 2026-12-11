@@ -890,8 +890,8 @@ The `config_as_code/` folder contains all AAP objects needed to run this automat
 | Credential types | `System Update \| ServiceNow`, `System Update \| VMware Snapshot`, `System Update \| Report Server`, `System Update \| AAP Token` |
 | Projects | `System Update \| Automation` (this repo, `main` branch, SCM-on-launch), `Maintenance Validation` |
 | Inventories | `System Update \| Managed Hosts` + SCM source from `inventories/hosts.yml`, `Maintenance Validation` (placeholder) |
-| Job templates | Security Patching, CVE Patching, Windows Patching, ServiceNow Patching, Snapshot Patching, Setup Report Server, **Scan for Available Updates**, **8 Maintenance Validation check templates** |
-| Workflow job templates | Full Patch Workflow, ServiceNow Patch Workflow, Setup Report Server Workflow, **Maintenance Validation | Full Validation Workflow** |
+| Job templates | Security Patching, CVE Patching, Windows Patching, ServiceNow Patching, Snapshot Patching, Setup Report Server, Scan for Available Updates, **ServiceNow Create CR**, **ServiceNow Close CR**, **ITSM Workflow Patching**, 8 Maintenance Validation check templates |
+| Workflow job templates | Full Patch Workflow, ServiceNow Patch Workflow, Setup Report Server Workflow, **ITSM Full Patch Workflow**, Maintenance Validation \| Full Validation Workflow |
 
 ### Prerequisites
 
@@ -984,6 +984,52 @@ To add a new job template, append it to `job_templates.yml` and re-run the dispa
    - `patch_cve_ids` — text field (comma-separated CVE IDs)
    - `patch_allow_reboot` — checkbox
    - `patch_servicenow_enabled` — checkbox
+
+### ITSM Full Patch Workflow
+
+The `System Update | ITSM Full Patch Workflow` delivers a complete ITSM-integrated patching pipeline with a human-in-the-loop approval gate:
+
+```
+[Sync Project] ──→ ┐
+                    ├──→ [Pre-scan] ──→ [Create CR] ──→ [Approval Gate] ──────────────────────────────────────────────────────────────┐
+[Sync Inventory] ──→ ┘                                        │deny                                                                   │
+                                                        [Close CR: unsuccessful]          success↓                                    │
+                                                                                   [Apply Patches] ──fail──→ [Close CR: unsuccessful]  │
+                                                                                         │                                             │
+                                                                                   [Post-scan] (always runs)                           │
+                                                                                         │                                             │
+                                                                                   [Maintenance Validation] (always runs)              │
+                                                                                         │                                             │
+                                                                                   [Close CR: successful] ◄──────────────────────────-─┘
+```
+
+**How it works:**
+
+1. **Pre-scan** — read-only baseline scan pushed to Grafana. No changes are made to hosts.
+2. **Create CR** — creates a ServiceNow Change Request with the patch mode, target scope, and a link to the Grafana dashboard. The CR number is exposed via `set_stats` to all downstream nodes automatically.
+3. **Approval gate** — workflow pauses for up to 24 hours. The operator reviews pending updates in Grafana, sets the CR to **Scheduled** in ServiceNow, then approves the gate in AAP.
+4. **Apply patches** — enforces that the CR is in **Scheduled** state before making any changes. Transitions the CR to **Implement**. Applies patches, runs CVE scan before and after, and pushes results to the report database.
+5. **Post-scan** — re-runs the available-updates and CVE scan to confirm remediation. Runs even if the scan fails (always runs).
+6. **Maintenance validation** — verifies services are running, checks system health and pending-reboot status. Runs even if post-scan fails.
+7. **Close CR** — transitions the CR through review → closed with `successful` or `unsuccessful` close code and a summary pointing to the Grafana dashboard.
+
+**New playbooks:**
+- `playbooks/servicenow_create_cr.yml` — creates the CR on `localhost`, accepts all standard `patch_servicenow_cr_*` vars
+- `playbooks/servicenow_close_cr.yml` — closes an existing CR on `localhost`, transitions review → closed
+
+**Running the workflow:**
+```bash
+# Apply via config_as_code (creates all job templates and the workflow in AAP)
+ansible-playbook config_as_code/playbook_dispatch.yml \
+  -e controller_hostname=https://aap.example.com \
+  -e controller_username=admin \
+  -e controller_password=secret
+
+# Then launch from the AAP UI:
+#  Workflows → System Update | ITSM Full Patch Workflow → Launch
+#  Attach: Machine credential + System Update | ServiceNow credential
+#  Fill the survey: patch mode, severity, assignment group, services to validate
+```
 
 ### Workflow template example
 

@@ -383,3 +383,258 @@ controller_workflows:
       - identifier: log-checks
         unified_job_template: Maintenance Validation | Log and Journal Checks
         all_parents_must_converge: false
+
+  # ---------------------------------------------------------------------------
+  # ITSM Full Patch Workflow
+  # ---------------------------------------------------------------------------
+  - name: "System Update | ITSM Full Patch Workflow"
+    description: >-
+      End-to-end ITSM-integrated patch workflow with ServiceNow Change Request lifecycle,
+      post-patch CVE scanning, and automated maintenance validation.
+
+      Flow:
+        1. Sync inventory and project (parallel)
+        2. Scan for available updates and CVEs (read-only baseline)
+        3. Create ServiceNow Change Request with patch scope details
+        4. Manual approval gate — review CR in ServiceNow, set to Scheduled, then approve here
+        5. Apply patches — enforces CR is in Scheduled state before making any changes
+        6. Post-patch scan — re-runs CVE and available-updates scan to confirm remediation
+        7. Maintenance validation — verifies services, applications, and system health
+        8a. Close CR as successful (patches applied + validation passed)
+        8b. Close CR as unsuccessful (patching failed or approval denied)
+
+      The CR number is passed automatically between steps via Ansible set_stats.
+      ServiceNow credentials must be attached at launch via ask_credential_on_launch.
+    organization: "{{ aap_organization }}"
+    inventory: "{{ default_inventory }}"
+    ask_limit_on_launch: true
+    ask_credential_on_launch: true
+    survey_enabled: true
+    survey_spec:
+      name: "ITSM Full Patch Workflow Options"
+      description: "Patch parameters and ServiceNow CR configuration"
+      spec:
+        - question_name: Patch Mode
+          question_description: "What type of updates to apply"
+          variable: patch_mode
+          type: multiplechoice
+          choices:
+            - security
+            - all
+            - cve
+            - custom
+          default: security
+          required: true
+
+        - question_name: Minimum Severity
+          question_description: "Minimum advisory severity to patch (security mode only)"
+          variable: patch_min_severity
+          type: multiplechoice
+          choices:
+            - critical
+            - important
+            - moderate
+            - low
+          default: moderate
+          required: true
+
+        - question_name: Allow Reboot
+          question_description: "Reboot if the OS signals it is required after patching"
+          variable: patch_allow_reboot
+          type: multiplechoice
+          choices:
+            - "true"
+            - "false"
+          default: "true"
+          required: true
+
+        - question_name: CVE IDs
+          question_description: "Comma-separated CVE IDs (only used when Patch Mode is 'cve')"
+          variable: patch_cve_ids
+          type: text
+          default: ""
+          required: false
+          min: 0
+          max: 1024
+
+        - question_name: Target Scope Description
+          question_description: >-
+            Human-readable description of the target hosts written into the ServiceNow CR.
+            Example: "all RHEL 9 web servers" or "db-prod-01 through db-prod-04"
+          variable: patch_cr_target_scope
+          type: text
+          default: "all managed hosts"
+          required: false
+          min: 0
+          max: 256
+
+        - question_name: Assignment Group
+          question_description: "ServiceNow assignment group for the Change Request"
+          variable: patch_servicenow_cr_assignment_group
+          type: text
+          default: "Linux Operations"
+          required: false
+          min: 0
+          max: 128
+
+        - question_name: CR Risk
+          question_description: "Risk level for the Change Request"
+          variable: patch_servicenow_cr_risk
+          type: multiplechoice
+          choices:
+            - low
+            - medium
+            - high
+          default: low
+          required: false
+
+        - question_name: Report Server Hostname
+          question_description: >-
+            Hostname of the Grafana report server — linked in the CR description and
+            used by the scan and patching steps to push results.
+          variable: patch_report_db_host
+          type: text
+          default: ""
+          required: false
+          min: 0
+          max: 253
+
+        - question_name: Services to validate
+          question_description: >-
+            Comma-separated list of systemd service names to verify in the maintenance
+            validation step. Example: sshd,nginx,firewalld,postgresql
+          variable: health_check_services_csv
+          type: text
+          default: "sshd,firewalld"
+          required: false
+          min: 0
+          max: 512
+
+        - question_name: Maintenance validation retries
+          question_description: >-
+            How many times to retry each health check before failing. Increase after
+            a cold reboot where services take longer to initialise.
+          variable: health_check_retries
+          type: integer
+          default: 6
+          min: 1
+          max: 30
+          required: false
+
+        - question_name: Maintenance validation retry delay (seconds)
+          question_description: "Seconds to wait between health check retries"
+          variable: health_check_delay
+          type: integer
+          default: 15
+          min: 5
+          max: 120
+          required: false
+
+    simplified_workflow_nodes:
+
+      # Phase 1: Sync project and inventory in parallel (both are root nodes)
+      - identifier: sync-project
+        unified_job_template: "System Update | Automation"
+        organization: "{{ aap_organization }}"
+        success_nodes:
+          - pre-scan
+        failure_nodes: []
+
+      - identifier: sync-inventory
+        unified_job_template: "System Update | SCM Inventory"
+        organization: "{{ aap_organization }}"
+        success_nodes:
+          - pre-scan
+        failure_nodes: []
+
+      # Phase 2: Scan for available updates and CVEs (waits for both syncs)
+      - identifier: pre-scan
+        unified_job_template: "System Update | Scan for Available Updates"
+        organization: "{{ aap_organization }}"
+        all_parents_must_converge: true
+        success_nodes:
+          - create-cr
+        failure_nodes: []
+
+      # Phase 3: Create ServiceNow CR — CR number is exposed via set_stats
+      - identifier: create-cr
+        unified_job_template: "System Update | ServiceNow Create CR"
+        organization: "{{ aap_organization }}"
+        success_nodes:
+          - approval-gate
+        failure_nodes: []
+
+      # Phase 4: Manual approval gate
+      # Operator reviews the CR in ServiceNow, sets it to Scheduled, then approves here.
+      - identifier: approval-gate
+        approval_node:
+          name: "Approve — confirm CR is Scheduled in ServiceNow"
+          description: >-
+            Before approving, go to ServiceNow and:
+              1. Review the available-updates report in Grafana.
+              2. Set the Change Request to 'Scheduled'.
+            The automation will verify the CR state before applying any updates.
+            Denying this gate will close the CR as unsuccessful.
+          timeout: 86400
+        success_nodes:
+          - apply-patches
+        failure_nodes:
+          - close-cr-failure
+
+      # Phase 5: Apply patches — verifies CR is in Scheduled state before proceeding
+      - identifier: apply-patches
+        unified_job_template: "System Update | ITSM Workflow Patching"
+        organization: "{{ aap_organization }}"
+        success_nodes:
+          - post-scan
+        failure_nodes:
+          - close-cr-failure
+
+      # Phase 6: Post-patch scan — re-scans for available updates and CVEs
+      - identifier: post-scan
+        unified_job_template: "System Update | Scan for Available Updates"
+        organization: "{{ aap_organization }}"
+        success_nodes:
+          - maintenance-validation
+        failure_nodes:
+          - maintenance-validation
+
+      # Phase 7: Maintenance validation — verifies system health after patching
+      - identifier: maintenance-validation
+        unified_job_template: "Maintenance Validation | Full Health Check"
+        organization: Default
+        inventory: "{{ default_inventory }}"
+        all_parents_must_converge: true
+        extra_data:
+          health_check_system_enabled: true
+          health_check_system_check_pending_reboot: true
+          health_check_services_enabled: true
+        success_nodes:
+          - close-cr-success
+        failure_nodes:
+          - close-cr-success
+
+      # Phase 8a: Close CR — patches applied and validation complete
+      - identifier: close-cr-success
+        unified_job_template: "System Update | ServiceNow Close CR"
+        organization: "{{ aap_organization }}"
+        all_parents_must_converge: true
+        extra_data:
+          patch_servicenow_close_code: successful
+          patch_servicenow_close_notes: >-
+            Automated patch run completed successfully.
+            Post-patch CVE scan and maintenance validation have been performed.
+            Review the Grafana report dashboard for the full package list,
+            CVE remediation status, and per-host validation results.
+
+      # Phase 8b: Close CR — patching failed or approval gate denied
+      - identifier: close-cr-failure
+        unified_job_template: "System Update | ServiceNow Close CR"
+        organization: "{{ aap_organization }}"
+        all_parents_must_converge: false
+        extra_data:
+          patch_servicenow_close_code: unsuccessful
+          patch_servicenow_close_notes: >-
+            Automated patch run did not complete. The workflow was either denied
+            at the approval gate or patching failed on one or more hosts.
+            Review the AAP job logs and the Grafana report dashboard for details.

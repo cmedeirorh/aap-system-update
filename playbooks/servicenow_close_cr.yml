@@ -1,0 +1,75 @@
+---
+# Closes an existing ServiceNow Change Request with the final patch outcome.
+# Runs on localhost as a standalone workflow step after patching and validation complete.
+#
+# The CR number is expected as patch_servicenow_cr_number, which is set automatically
+# by servicenow_create_cr.yml via set_stats when used in the ITSM Full Patch Workflow.
+#
+# Required variables:
+#   patch_servicenow_instance     - ServiceNow instance URL
+#   patch_servicenow_username     - ServiceNow username
+#   patch_servicenow_password     - ServiceNow password
+#   patch_servicenow_cr_number    - CR number to close (e.g. CHG0012345)
+#
+# Optional variables:
+#   patch_servicenow_close_code   - successful | unsuccessful | skipped (default: successful)
+#   patch_servicenow_close_notes  - Notes added to the CR on closure
+#
+- name: Close ServiceNow Change Request
+  hosts: localhost
+  connection: local
+  gather_facts: true
+  become: false
+
+  tasks:
+    - name: Validate CR number is set
+      ansible.builtin.fail:
+        msg: >-
+          patch_servicenow_cr_number is not set or empty.
+          This playbook must be run after servicenow_create_cr.yml, or
+          patch_servicenow_cr_number must be passed as an extra variable.
+      when: patch_servicenow_cr_number | default('') | length == 0
+
+    - name: Transition CR to review state
+      no_log: true
+      servicenow.itsm.change_request:
+        instance:
+          host: "{{ patch_servicenow_instance }}"
+          username: "{{ patch_servicenow_username }}"
+          password: "{{ patch_servicenow_password }}"
+        number: "{{ patch_servicenow_cr_number }}"
+        state: review
+        other:
+          work_notes: >-
+            Automated patch run and post-patch validation complete ({{ ansible_date_time.iso8601 }}).
+            Closing Change Request.
+      register: _cr_review_result
+      retries: 3
+      delay: 10
+      until: _cr_review_result is not failed
+
+    - name: Close Change Request
+      no_log: true
+      servicenow.itsm.change_request:
+        instance:
+          host: "{{ patch_servicenow_instance }}"
+          username: "{{ patch_servicenow_username }}"
+          password: "{{ patch_servicenow_password }}"
+        number: "{{ patch_servicenow_cr_number }}"
+        state: closed
+        close_code: "{{ patch_servicenow_close_code | default('successful') }}"
+        close_notes: >-
+          {{ patch_servicenow_close_notes | default(
+            'Automated patch run completed on ' + ansible_date_time.iso8601 + '.'
+            + ' Close code: ' + (patch_servicenow_close_code | default('successful')) + '.'
+            + ' Review the Grafana report dashboard for the full package list, CVE remediation'
+            + ' status, and maintenance validation results.'
+          ) }}
+      register: _cr_close_result
+      retries: 3
+      delay: 10
+      until: _cr_close_result is not failed
+
+    - name: Display result
+      ansible.builtin.debug:
+        msg: "Closed {{ patch_servicenow_cr_number }} — code: {{ patch_servicenow_close_code | default('successful') }}"
