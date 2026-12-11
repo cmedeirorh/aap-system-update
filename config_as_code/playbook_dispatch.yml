@@ -32,8 +32,7 @@
     controller_validate_certs: true
     aap_organization: "Ansible Product Demos (APD)"
     machine_credential: "APD Machine Credential"
-    default_inventory: "Ansible Product Demos Inventory"
-    cac_inventory: "Maintenance Validation"
+    default_inventory: "Ansible Product Demos (APD)"
 
   environment:
     CONTROLLER_HOST: "{{ controller_hostname | default(lookup('env', 'CONTROLLER_HOST')) }}"

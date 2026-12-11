@@ -11,14 +11,3 @@ controller_projects:
     scm_branch: main
     scm_update_on_launch: true
     wait: true
-
-  - name: "Maintenance Validation"
-    description: >-
-      Post-maintenance health check playbooks for validating system state after patching or reboots.
-      Checks system/OS state, application processes, services, containers, PostgreSQL, filesystems, and logs.
-    organization: Default
-    scm_type: git
-    scm_url: "https://github.com/cmedeirorh/aap-system-update.git"
-    scm_branch: main
-    scm_update_on_launch: true
-    wait: true

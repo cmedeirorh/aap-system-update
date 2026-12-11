@@ -292,8 +292,8 @@ controller_workflows:
       Orchestrates all post-maintenance health checks in parallel:
       system, services, applications, containers, PostgreSQL, filesystem, and logs.
       Each node runs independently so a failure in one category does not block the others.
-    organization: Default
-    inventory: "{{ cac_inventory }}"
+    organization: "{{ aap_organization }}"
+    inventory: "{{ default_inventory }}"
     survey_enabled: true
     survey_spec:
       name: Maintenance Validation | Full Validation Workflow Survey
@@ -602,7 +602,7 @@ controller_workflows:
       # Phase 7: Maintenance validation — verifies system health after patching
       - identifier: maintenance-validation
         unified_job_template: "Maintenance Validation | Full Health Check"
-        organization: Default
+        organization: "{{ aap_organization }}"
         inventory: "{{ default_inventory }}"
         all_parents_must_converge: true
         extra_data:

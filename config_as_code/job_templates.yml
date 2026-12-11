@@ -520,10 +520,10 @@ controller_templates:
   - name: Maintenance Validation | Full Health Check
     description: Run all post-maintenance health check categories with survey-driven variables
     job_type: run
-    organization: Default
-    project: Maintenance Validation
+    organization: "{{ aap_organization }}"
+    project: "System Update | Automation"
     playbook: playbooks/maintenance_validation_survey.yml
-    inventory: "{{ cac_inventory }}"
+    inventory: "{{ default_inventory }}"
     ask_variables_on_launch: true
     become_enabled: false
     survey_enabled: true
@@ -641,10 +641,10 @@ controller_templates:
   - name: Maintenance Validation | System Checks
     description: Check uptime, kernel version, disk space, and pending reboot status
     job_type: run
-    organization: Default
-    project: Maintenance Validation
+    organization: "{{ aap_organization }}"
+    project: "System Update | Automation"
     playbook: playbooks/maintenance_validation_survey.yml
-    inventory: "{{ cac_inventory }}"
+    inventory: "{{ default_inventory }}"
     become_enabled: false
     survey_enabled: true
     extra_vars:
@@ -720,10 +720,10 @@ controller_templates:
   - name: Maintenance Validation | Service Checks
     description: Verify that required systemd services are active and enabled at boot
     job_type: run
-    organization: Default
-    project: Maintenance Validation
+    organization: "{{ aap_organization }}"
+    project: "System Update | Automation"
     playbook: playbooks/maintenance_validation_survey.yml
-    inventory: "{{ cac_inventory }}"
+    inventory: "{{ default_inventory }}"
     become_enabled: false
     survey_enabled: true
     extra_vars:
@@ -767,10 +767,10 @@ controller_templates:
   - name: Maintenance Validation | Application Checks
     description: Verify application processes are running and responding on expected ports and URLs
     job_type: run
-    organization: Default
-    project: Maintenance Validation
+    organization: "{{ aap_organization }}"
+    project: "System Update | Automation"
     playbook: playbooks/maintenance_validation_survey.yml
-    inventory: "{{ cac_inventory }}"
+    inventory: "{{ default_inventory }}"
     become_enabled: false
     survey_enabled: true
     extra_vars:
@@ -839,10 +839,10 @@ controller_templates:
   - name: Maintenance Validation | Container Checks
     description: Verify Podman or Docker containers and pods are in a running state
     job_type: run
-    organization: Default
-    project: Maintenance Validation
+    organization: "{{ aap_organization }}"
+    project: "System Update | Automation"
     playbook: playbooks/maintenance_validation_survey.yml
-    inventory: "{{ cac_inventory }}"
+    inventory: "{{ default_inventory }}"
     become_enabled: false
     survey_enabled: true
     extra_vars:
@@ -894,10 +894,10 @@ controller_templates:
   - name: Maintenance Validation | PostgreSQL Checks
     description: Verify PostgreSQL is reachable, check version, database existence, and replication lag
     job_type: run
-    organization: Default
-    project: Maintenance Validation
+    organization: "{{ aap_organization }}"
+    project: "System Update | Automation"
     playbook: playbooks/maintenance_validation_survey.yml
-    inventory: "{{ cac_inventory }}"
+    inventory: "{{ default_inventory }}"
     become_enabled: false
     survey_enabled: true
     extra_vars:
@@ -980,10 +980,10 @@ controller_templates:
   - name: Maintenance Validation | Filesystem Checks
     description: Verify mount points are present and check LVM and software RAID health
     job_type: run
-    organization: Default
-    project: Maintenance Validation
+    organization: "{{ aap_organization }}"
+    project: "System Update | Automation"
     playbook: playbooks/maintenance_validation_survey.yml
-    inventory: "{{ cac_inventory }}"
+    inventory: "{{ default_inventory }}"
     become_enabled: false
     survey_enabled: true
     extra_vars:
@@ -1025,10 +1025,10 @@ controller_templates:
   - name: Maintenance Validation | Log and Journal Checks
     description: Scan the systemd journal for errors and custom patterns in the current boot
     job_type: run
-    organization: Default
-    project: Maintenance Validation
+    organization: "{{ aap_organization }}"
+    project: "System Update | Automation"
     playbook: playbooks/maintenance_validation_survey.yml
-    inventory: "{{ cac_inventory }}"
+    inventory: "{{ default_inventory }}"
     become_enabled: false
     survey_enabled: true
     extra_vars:

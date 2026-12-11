@@ -7,5 +7,3 @@ controller_organizations:
     description: >-
       Hosts all system update and patch management automation for Linux and Windows servers.
 
-  - name: Default
-    description: Default organization — used by Maintenance Validation job templates.

@@ -10,11 +10,6 @@ controller_inventories:
     variables:
       ansible_python_interpreter: /usr/bin/python3
 
-  - name: "Maintenance Validation"
-    organization: Default
-    description: >-
-      Placeholder inventory used as the default on all Maintenance Validation job templates.
-      Add your target hosts here or select a different inventory when launching.
 
 controller_inventory_sources:
   - name: "System Update | SCM Inventory"
