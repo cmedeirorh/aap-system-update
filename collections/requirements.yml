@@ -18,19 +18,6 @@ collections:
   - name: containers.podman
     version: ">=1.11.0"
 
-  # community.postgresql is no longer required — DB operations use ansible.builtin.shell
-  # + podman exec psql inside the reporting container. Uncomment only if you need
-  # the collection for other purposes in your EE.
-  # - name: community.postgresql
-  #   version: ">=3.4.0"
-
-  - name: ansible.platform
-
-  - name: ansible.controller
-
-  - name: infra.aap_configuration
-    version: ">=4.7.0"
-
   # Optional: required only for VMware snapshots
   # - name: community.vmware
   #   version: ">=4.0.0"
