@@ -583,9 +583,9 @@ controller_workflows:
         inventory: "{{ default_inventory }}"
         all_parents_must_converge: true
         extra_data:
-          health_check_system_enabled: true
-          health_check_system_check_pending_reboot: true
-          health_check_services_enabled: true
+          health_check_system_enabled: "true"
+          health_check_system_check_pending_reboot: "true"
+          health_check_services_enabled: "true"
         success_nodes:
           - close-cr-success
         failure_nodes:
