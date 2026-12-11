@@ -63,7 +63,7 @@ controller_workflows:
 
     simplified_workflow_nodes:
 
-      # Nodes 1 & 2: Sync project and inventory in parallel (both are root nodes)
+      # Node 1: Sync project
       - identifier: sync-project
         unified_job_template: "System Update | Automation"
         organization: "{{ aap_organization }}"
@@ -71,18 +71,10 @@ controller_workflows:
           - scan-pre
         failure_nodes: []
 
-      - identifier: sync-inventory
-        unified_job_template: "System Update | SCM Inventory"
-        organization: "{{ aap_organization }}"
-        success_nodes:
-          - scan-pre
-        failure_nodes: []
-
-      # Node 3: Baseline scan — waits for both syncs to complete
+      # Node 2: Baseline scan
       - identifier: scan-pre
         unified_job_template: "System Update | Scan for Available Updates"
         organization: "{{ aap_organization }}"
-        all_parents_must_converge: true
         success_nodes:
           - apply-patches
         failure_nodes: []
@@ -174,13 +166,6 @@ controller_workflows:
 
       - identifier: sync-project
         unified_job_template: "System Update | Automation"
-        organization: "{{ aap_organization }}"
-        success_nodes:
-          - sync-inventory
-        failure_nodes: []
-
-      - identifier: sync-inventory
-        unified_job_template: "System Update | SCM Inventory"
         organization: "{{ aap_organization }}"
         success_nodes:
           - servicenow-patching
@@ -532,7 +517,7 @@ controller_workflows:
 
     simplified_workflow_nodes:
 
-      # Phase 1: Sync project and inventory in parallel (both are root nodes)
+      # Phase 1: Sync project
       - identifier: sync-project
         unified_job_template: "System Update | Automation"
         organization: "{{ aap_organization }}"
@@ -540,18 +525,10 @@ controller_workflows:
           - pre-scan
         failure_nodes: []
 
-      - identifier: sync-inventory
-        unified_job_template: "System Update | SCM Inventory"
-        organization: "{{ aap_organization }}"
-        success_nodes:
-          - pre-scan
-        failure_nodes: []
-
-      # Phase 2: Scan for available updates and CVEs (waits for both syncs)
+      # Phase 2: Scan for available updates and CVEs
       - identifier: pre-scan
         unified_job_template: "System Update | Scan for Available Updates"
         organization: "{{ aap_organization }}"
-        all_parents_must_converge: true
         success_nodes:
           - create-cr
         failure_nodes: []
